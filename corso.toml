@@ -156,3 +156,19 @@ concetti = ["backtracking", "generazione-di-permutazioni"]
 esercizi = []
 fonte = "lezione-15-backtracking"
 domande = true
+
+[[lezioni]]
+n = 16
+breve = "Algoritmi paralleli"
+concetti = ["multithreading-dinamico", "dag-di-calcolo", "lavoro-durata-parallelismo", "fibonacci-ricorsivo", "p-fib", "merge-sort-parallelo", "p-merge", "ricerca-binaria", "p-merge-sort"]
+esercizi = []
+fonte = "lezione-16-algoritmi-paralleli"
+domande = true
+
+[[lezioni]]
+n = 17
+breve = "Analisi ammortizzata"
+concetti = ["analisi-ammortizzata", "metodo-dell-aggregazione", "pila-con-multipop", "contatore-binario", "metodo-dell-accantonamento", "metodo-del-potenziale", "analisi-ammortizzata-degli-splay-tree"]
+esercizi = []
+fonte = "lezione-17-analisi-ammortizzata"
+domande = true

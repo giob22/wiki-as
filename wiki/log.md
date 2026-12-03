@@ -153,3 +153,8 @@ Filtra ultimi 10: `grep "^## " wiki/log.md | tail -10`
 - [[corso-completo]]: testo di studio delle lezioni 0–15 (le lezioni 1–9 assemblate dalle pagine esistenti)
 - riferimenti ai PDF spostati nei titoli di sezione in tutte le pagine
 
+## [2026-12-03] ingest | Lezioni 16–17 (Algoritmi paralleli, Analisi ammortizzata) | pagine coperte: 1–39, 1–55
+- nuove pagine: 16 (fonte, 3 concetti, 6 entità) e 17 (fonte, 5 concetti, 2 entità); sezioni per concetto in [[corso-completo]] con più spiegazioni delle lezioni precedenti
+- notazione: per il costo di una *sequenza* di operazioni si usa $S(n)$ (non $T(n)$ delle slide), $\hat c$ costo ammortizzato, $K$ costante (⚠️ in [[analisi-ammortizzata]])
+- 9 nuove animazioni SVG in [[genera_animazioni.py]]; codice di verifica [[algoritmi_paralleli.py]] e [[analisi_ammortizzata.py]]
+- refusi/note: righe di FIB scombinate (p. 10), apice mancante in Merge-Sort′ (p. 29), $\Omega(\lg^2 n)$ di P-Merge solo asserito (❓), slide p. 39 fuori contesto; DELETE di splay (L17) diverso da quello della L12

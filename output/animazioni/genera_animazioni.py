@@ -2714,6 +2714,594 @@ def generazione_di_permutazioni_anim():
              lambda a, k, n: [i for i in range(1, n + 1) if i not in a[1:k]], "perm")
 
 
+# =================================================================== LEZIONE 16: ALGORITMI PARALLELI
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "codice"))
+import algoritmi_paralleli as _ap  # noqa: E402  (lavoro/durata e DAG: stesso codice usato per verificare le pagine)
+
+PSEUDO_FIB = [(1, "if n ≤ 1"), (2, "    return n"), (3, "else x ← FIB(n−1)"), (4, "     y ← FIB(n−2)"), (5, "     return x+y")]
+
+
+def fibonacci_ricorsivo():
+    an = Animazione("FIB(4): l'albero delle chiamate (slide 16 pp. 10–13) — istanza mia: n = 4", 820, 474, 1.0)
+    chiamate = []
+
+    def esegui(n, d):
+        chiamate.append((n, d))
+        idx = len(chiamate) - 1
+        if n <= 1:
+            return n
+        esegui(n - 1, d + 1)
+        esegui(n - 2, d + 1)
+        return idx
+
+    # costruisco l'albero: nodi (id, n, profondita', padre) in ordine di visita
+    nodi, pila_ids = [], []
+
+    def visita(n, padre, d):
+        i = len(nodi)
+        nodi.append({"n": n, "padre": padre, "d": d, "val": None, "figli": []})
+        if padre is not None:
+            nodi[padre]["figli"].append(i)
+        if n <= 1:
+            nodi[i]["val"] = n
+        else:
+            a = visita(n - 1, i, d + 1)
+            b = visita(n - 2, i, d + 1)
+            nodi[i]["val"] = nodi[a]["val"] + nodi[b]["val"]
+        return i
+
+    visita(4, None, 0)
+    # posizioni: foglie equispaziate, interni al centro dei figli
+    pos = {}
+    foglie = [i for i, v in enumerate(nodi) if not v["figli"]]
+    for k, i in enumerate(foglie):
+        pos[i] = (40 + k * 62 + 31, 80 + nodi[i]["d"] * 70)
+
+    def centra(i):
+        v = nodi[i]
+        if i not in pos:
+            xs = [centra(c)[0] for c in v["figli"]]
+            pos[i] = (sum(xs) / len(xs), 80 + v["d"] * 70)
+        return pos[i]
+
+    centra(0)
+    stato = {}      # id -> 'attivo' | 'fatto'
+    valori = {}
+
+    def scena(righe, corr, nota):
+        s = ""
+        for i, v in enumerate(nodi):
+            if v["padre"] is not None and v["padre"] in stato and i in stato:
+                px, py = pos[v["padre"]]
+                s += line(px, py, pos[i][0], pos[i][1], GRIGIO, 1.4)
+        for i in stato:
+            x, y = pos[i]
+            col = EVID if i == corr else (ORDINATO if stato[i] == "fatto" else "#ffffff")
+            s += circle(x, y, 19, col, TESTO, 1.5)
+            s += t(x, y + 4, f"F{nodi[i]['n']}", 12, TESTO, "middle", True)
+            if i in valori:
+                s += t(x, y + 34, f"= {valori[i]}", 12, VERDE, "middle", True)
+        s += an.pseudocodice(PSEUDO_FIB, righe, 540, 330, 250, 20)
+        s += t(540, 300, f"chiamate effettuate: {len(stato)}", 14, ROSSO, bold=True)
+        s += t(540, 428, nota, 12, TESTO)
+        return s
+
+    def corri(i):
+        v = nodi[i]
+        stato[i] = "attivo"
+        an.frame(scena({1}, i, f"FIB({v['n']}): test n ≤ 1"), f"chiamata FIB({v['n']}) — test n ≤ 1: {'vero' if v['n'] <= 1 else 'falso'}")
+        if v["n"] <= 1:
+            valori[i] = v["n"]
+            stato[i] = "fatto"
+            an.frame(scena({2}, i, ""), f"FIB({v['n']}) = {v['n']}: caso base, ritorna n")
+            return
+        corri(v["figli"][0])
+        an.frame(scena({3}, i, ""), f"x ← FIB({v['n'] - 1}) = {nodi[v['figli'][0]]['val']}")
+        corri(v["figli"][1])
+        an.frame(scena({4}, i, ""), f"y ← FIB({v['n'] - 2}) = {nodi[v['figli'][1]]['val']}")
+        valori[i] = v["val"]
+        stato[i] = "fatto"
+        an.frame(scena({5}, i, ""), f"FIB({v['n']}) = x + y = {v['val']}")
+
+    corri(0)
+    an.frame(scena(set(), None, "FIB(4) = 3 con 9 chiamate; FIB(2) e FIB(1) sono ricalcolate più volte"),
+             "FIB(4) = 3: 9 chiamate, sottoproblemi ripetuti (F2 due volte, F1 tre volte)", 2.5)
+    an.salva("animazione-fibonacci-ricorsivo.svg")
+
+
+PSEUDO_PFIB = [(1, "if n ≤ 1"), (2, "    return n"), (3, "else x ← spawn P-FIB(n−1)"), (4, "     y ← P-FIB(n−2)"),
+               (5, "     sync"), (6, "     return x+y")]
+
+
+def p_fib():
+    an = Animazione("P-FIB(4) su 2 processori: schedulazione golosa del DAG di calcolo (slide 16 pp. 14–18)", 860, 470, 1.2)
+    archi, nodi, _, _ = _ap.dag_pfib(4)
+    T1, Tinf = _ap.lavoro_durata(archi, nodi)
+    # posizione dei nodi: la chiamata con tag t sta nel punto dell'albero delle chiamate
+    tags = sorted({nm.split(":")[0] for nm in nodi}, key=lambda s: (len(s), s))
+    figli = {t_: [t_ + "s", t_ + "c"] for t_ in tags if (t_ + "s") in tags}
+    pos_call = {}
+    foglie = [t_ for t_ in tags if t_ not in figli]
+    # ordine delle foglie in visita (spawn prima, poi call)
+    ordine = []
+
+    def vis(t_):
+        if t_ in figli:
+            for c in figli[t_]:
+                vis(c)
+        else:
+            ordine.append(t_)
+
+    vis("r")
+    for k, t_ in enumerate(ordine):
+        pos_call[t_] = (70 + k * 78, 110 + (len(t_) - 1) * 80)
+
+    def centra(t_):
+        if t_ not in pos_call:
+            xs = [centra(c)[0] for c in figli[t_]]
+            pos_call[t_] = (sum(xs) / len(xs), 110 + (len(t_) - 1) * 80)
+        return pos_call[t_]
+
+    centra("r")
+    pos = {}
+    for i, nm in enumerate(nodi):
+        tag, parte = nm.split(":")
+        cx, cy = pos_call[tag]
+        if parte.startswith("base"):
+            pos[i] = (cx, cy)
+        else:
+            dx = {"nero": -24, "grigio": 0, "bianco": 24}[parte]
+            pos[i] = (cx + dx, cy)
+    colori_base = {"nero": "#404040", "grigio": "#a0a0a0", "bianco": "#ffffff"}
+    pronti_iniz = None
+    # schedulazione golosa passo per passo (P = 2), come schedulazione_greedy() del codice di verifica
+    P = 2
+    n = len(nodi)
+    pred = {i: 0 for i in range(n)}
+    succ = {i: [] for i in range(n)}
+    for a, b in archi:
+        succ[a].append(b)
+        pred[b] += 1
+    pronti = [i for i in range(n) if pred[i] == 0]
+    fatti = set()
+    prima = [None, None]
+    passi = []
+    while len(fatti) < n:
+        esegui, pronti = pronti[:P], pronti[P:]
+        passi.append((list(esegui), list(pronti)))
+        for v in esegui:
+            for w in succ[v]:
+                pred[w] -= 1
+                if pred[w] == 0:
+                    pronti.append(w)
+        fatti.update(esegui)
+
+    def scena(t_corr, fatti_ora, eseguiti_ora, pronti_ora, nota):
+        s = ""
+        for a, b in archi:
+            (x1, y1), (x2, y2) = pos[a], pos[b]
+            s += line(x1, y1, x2, y2, "#b8c4c4", 1.2)
+        for i, nm in enumerate(nodi):
+            x, y = pos[i]
+            parte = nm.split(":")[1]
+            if i in eseguiti_ora:
+                fill, st, sw = (BLU if eseguiti_ora.index(i) == 0 else VERDE), TESTO, 2.5
+            elif i in fatti_ora:
+                fill, st, sw = "#d7ecc2", GRIGIO, 1.2
+            else:
+                fill = colori_base.get(parte, "#404040") if False else "#ffffff"
+                st, sw = (ARANCIO, 2.2) if i in pronti_ora else (GRIGIO, 1.2)
+            s += circle(x, y, 10, fill, st, sw)
+        s += rect(560, 70, 280, 150, fill="#ffffff", stroke=GRIGIO, sw=1, rx=4)
+        s += t(572, 92, "legenda", 13, TESTO, bold=True)
+        s += circle(580, 110, 8, BLU, TESTO, 2) + t(596, 114, "eseguito ora da P1", 13)
+        s += circle(580, 132, 8, VERDE, TESTO, 2) + t(596, 136, "eseguito ora da P2", 13)
+        s += circle(580, 154, 8, "#ffffff", ARANCIO, 2.2) + t(596, 158, "pronto (predecessori finiti)", 13)
+        s += circle(580, 176, 8, "#d7ecc2", GRIGIO, 1.2) + t(596, 180, "già eseguito", 13)
+        s += t(572, 204, f"strand eseguiti: {len(fatti_ora)}/{n}", 13, ROSSO, bold=True)
+        s += t(560, 250, f"lavoro T₁ = {T1}   durata T∞ = {Tinf}", 14, TESTO, bold=True)
+        s += t(560, 272, f"parallelismo T₁/T∞ = {T1}/{Tinf} = {T1 / Tinf:.3f}", 14, TESTO)
+        s += t(560, 294, f"tempo trascorso (P = 2): {t_corr}", 14, ROSSO, bold=True)
+        s += an.pseudocodice(PSEUDO_PFIB, set(), 560, 335, 280, 19)
+        s += t(20, 430, nota, 12, TESTO)
+        return s
+
+    an.frame(scena(0, set(), [], [i for i in range(n) if sum(1 for a, b in archi if b == i) == 0], "ogni cerchio è uno strand; archi = dipendenze"),
+             "il DAG di P-FIB(4): 17 strand (nero = righe 1–3, grigio = 4–5, bianco = 6; foglie = chiamate di base)")
+    fatti_ora = set()
+    for k, (esegui, pronti_ora) in enumerate(passi, start=1):
+        an.frame(scena(k, fatti_ora, esegui, pronti_ora, f"al passo {k} sono pronti {len(esegui) + len(pronti_ora)} strand, i processori ne eseguono {len(esegui)}"),
+                 f"istante {k}: {len(esegui)} strand in esecuzione, {len(pronti_ora)} in attesa")
+        fatti_ora = fatti_ora | set(esegui)
+    an.frame(scena(len(passi), fatti_ora, [], [], f"T₂ = {len(passi)}: tra max(T∞, T₁/2) = {max(Tinf, -(-T1 // 2))} e T₁/2 + T∞ = {T1 / 2 + Tinf}"),
+             f"fine: T₂ = {len(passi)} (speedup {T1 / len(passi):.2f} < 2 = P); con P = 1 sarebbe 17, con P ≥ 3 vicino a 8", 2.5)
+    assert len(passi) == _ap.schedulazione_greedy(archi, nodi, 2)
+    an.salva("animazione-p-fib.svg")
+
+
+PSEUDO_BS = [(1, "low ← p"), (2, "high ← max(p, r+1)"), (3, "while low < high"), (4, "    mid ← ⌊(low+high)/2⌋"),
+             (5, "    if x ≤ T[mid]"), (6, "        high ← mid"), (7, "    else low ← mid + 1"), (8, "return high")]
+
+
+def ricerca_binaria():
+    an = Animazione("Binary-Search(6, T, 1, 6) su T = ⟨3, 5, 5, 8, 13, 21⟩ (slide 16 p. 33) — istanza mia", 860, 400, 1.1)
+    T, x, p, r = [3, 5, 5, 8, 13, 21], 6, 1, 6
+    X0, Y0 = 40, 110
+
+    def scena(righe, low, high, mid, nota):
+        col = {}
+        for i in range(low, high):
+            col[i] = "#d9ecf7"
+        if mid:
+            col[mid] = EVID
+        s = array(T, X0, Y0, colori=col)
+        s += t(X0, Y0 - 38, f"T   (x = {x})", 16, TESTO, bold=True)
+        if low <= len(T):
+            s += freccia_su(X0 + (low - 1) * 52 + 14, Y0 + 48, "low", BLU)
+        s += freccia_su(X0 + (high - 1) * 52 + 38, Y0 + 100, "high", ROSSO) if high <= len(T) else t(X0 + len(T) * 52 + 8, Y0 + 70, "high = r+1 (fuori)", 13, ROSSO, bold=True)
+        s += t(X0, Y0 + 190, nota, 13, TESTO)
+        s += t(X0, Y0 + 215, "invariante: T[1..low−1] < x ≤ T[high..r] (intervallo azzurro = ancora da decidere)", 13, VERDE, bold=True)
+        s += an.pseudocodice(PSEUDO_BS, righe, 500, 100, 330, 21)
+        return s
+
+    low, high = p, max(p, r + 1)
+    an.frame(scena({1, 2}, low, high, None, f"low ← 1, high ← max(1, 7) = 7"), "inizializzazione")
+    while low < high:
+        mid = (low + high) // 2
+        an.frame(scena({3, 4}, low, high, mid, f"low = {low} < high = {high}: mid = ⌊({low}+{high})/2⌋ = {mid}"), f"mid = {mid}")
+        if x <= T[mid - 1]:
+            an.frame(scena({5, 6}, low, high, mid, f"x = {x} ≤ T[{mid}] = {T[mid - 1]}: high ← {mid}"), f"{x} ≤ T[{mid}] = {T[mid - 1]} → high ← {mid}")
+            high = mid
+        else:
+            an.frame(scena({5, 7}, low, high, mid, f"x = {x} > T[{mid}] = {T[mid - 1]}: low ← {mid + 1}"), f"{x} > T[{mid}] = {T[mid - 1]} → low ← {mid + 1}")
+            low = mid + 1
+    an.frame(scena({8}, low, high, None, f"low = high = {high}: T[1..{high - 1}] < {x} ≤ T[{high}..6]"),
+             f"ritorna {high}: primo indice con T[q] ≥ {x} (Θ(lg n) iterazioni)", 2.5)
+    assert high == _ap.binary_search(x, T, p, r)[0]
+    an.salva("animazione-ricerca-binaria.svg")
+
+
+PSEUDO_PM = [(1, "n1 ← r1−p1+1; n2 ← r2−p2+1 (n1 ≥ n2)"), (2, "if n1 = 0 then return"),
+             (3, "q1 ← ⌊(p1+r1)/2⌋;  x ← T[q1]"), (4, "q2 ← Binary-Search(x,T,p2,r2)"),
+             (5, "q3 ← p3 + (q1−p1) + (q2−p2);  A[q3] ← x"), (6, "spawn P-Merge(T,p1,q1−1,p2,q2−1,A,p3)"),
+             (7, "P-Merge(T,q1+1,r1,q2,r2,A,q3+1)"), (8, "sync")]
+
+
+def p_merge():
+    an = Animazione("P-Merge di T[1..7] = ⟨2,5,8,11,14,17,20⟩ e T[8..10] = ⟨4,9,15⟩ (slide 16 pp. 30–36) — istanza mia", 900, 470, 1.4)
+    T = [2, 5, 8, 11, 14, 17, 20, 4, 9, 15]
+    A = [None] * 10
+    X0 = 30
+    cw = 46
+    eventi = []          # (livello, p1,r1,p2,r2,p3, x, q1,q2,q3)
+
+    def pm(p1, r1, p2, r2, p3, liv):
+        n1, n2 = r1 - p1 + 1, r2 - p2 + 1
+        if n1 < n2:
+            p1, p2, r1, r2 = p2, p1, r2, r1
+            n1, n2 = n2, n1
+        if n1 == 0:
+            return
+        q1 = (p1 + r1) // 2
+        x = T[q1 - 1]
+        q2, _ = _ap.binary_search(x, T, p2, r2)
+        q3 = p3 + (q1 - p1) + (q2 - p2)
+        eventi.append((liv, p1, r1, p2, r2, p3, x, q1, q2, q3))
+        pm(p1, q1 - 1, p2, q2 - 1, p3, liv + 1)
+        pm(q1 + 1, r1, q2, r2, q3 + 1, liv + 1)
+
+    pm(1, 7, 8, 10, 1, 0)
+    messi = []
+
+    def scena(righe, ev, nota):
+        liv, p1, r1, p2, r2, p3, x, q1, q2, q3 = ev if ev else (0,) * 10
+        col = {}
+        if ev:
+            for i in range(p1, r1 + 1):
+                col[i] = "#d9ecf7"
+            for i in range(p2, r2 + 1):
+                col[i] = "#e3dcf5"
+            col[q1] = EVID
+            if q2 <= r2:
+                pass
+        s = t(X0, 70, "T", 16, TESTO, bold=True) + array(T, X0, 90, cw=cw, colori=col, indici=True)
+        s += t(X0, 215, "A", 16, TESTO, bold=True)
+        colA = {k: ORDINATO for k in messi}
+        if ev:
+            colA[q3] = EVID
+        s += array([A[i] for i in range(10)], X0, 235, cw=cw, colori=colA, indici=True)
+        if ev:
+            s += t(X0, 330, f"sottoproblema (livello {liv}): T[{p1}..{r1}] ({r1 - p1 + 1} el.) con T[{p2}..{r2}] ({r2 - p2 + 1} el.) → A[{p3}..{p3 + (r1 - p1 + 1) + (r2 - p2 + 1) - 1}]", 13, TESTO)
+            s += t(X0, 352, f"mediana x = T[q1] = T[{q1}] = {x};  q2 = {q2} (primo T[{p2}..{r2}] ≥ x);  q3 = {p3}+({q1}−{p1})+({q2}−{p2}) = {q3}", 13, BLU, bold=True)
+        s += t(X0, 374, nota, 13, TESTO)
+        s += an.pseudocodice(PSEUDO_PM, righe, 520, 80, 370, 19)
+        return s
+
+    an.frame(scena(set(), None, "A è vuoto; i due sottoarray ordinati sono T[1..7] (azzurro) e T[8..10] (viola)"), "stato iniziale")
+    for ev in eventi:
+        liv, p1, r1, p2, r2, p3, x, q1, q2, q3 = ev
+        an.frame(scena({1, 2, 3, 4}, ev, "mediana del più lungo + ricerca binaria nell'altro"), f"livello {liv}: x = {x}, q2 = {q2}")
+        A[q3 - 1] = x
+        messi.append(q3)
+        an.frame(scena({5, 6, 7, 8}, ev, f"A[{q3}] ← {x}: x è già nella posizione finale; i due sottoproblemi sono indipendenti (spawn + chiamata)"),
+                 f"A[{q3}] ← {x}; le due fusioni restanti procedono in parallelo")
+    an.frame(scena(set(), None, "A = ⟨2,4,5,8,9,11,14,15,17,20⟩ ordinato: ogni elemento è stato collocato una volta sola (lavoro Θ(n))"),
+             "P-Merge terminato: 10 elementi collocati in 10 chiamate non vuote", 2.5)
+    assert A == sorted(T)
+    an.salva("animazione-p-merge.svg")
+
+
+def _albero_ms(A, p, r, modo):
+    """Albero di ricorsione di Merge-Sort' (modo='ms') o P-Merge-Sort (modo='pms') con lavoro/durata di ogni nodo."""
+    if p == r:
+        return {"p": p, "r": r, "w": 1, "d": 1, "A": [A[p - 1]], "f": []}
+    q = (p + r) // 2
+    a, b = _albero_ms(A, p, q, modo), _albero_ms(A, q + 1, r, modo)
+    n = r - p + 1
+    if modo == "ms":
+        wm, dm = n, n
+    else:
+        mm = a["A"] + b["A"]
+        wm, dm = _ap.p_merge(mm, 1, len(a["A"]), len(a["A"]) + 1, n, [None] * n, 1)
+    return {"p": p, "r": r, "w": a["w"] + b["w"] + wm, "d": max(a["d"], b["d"]) + dm, "A": sorted(a["A"] + b["A"]), "f": [a, b],
+            "wm": wm, "dm": dm}
+
+
+def _anim_ms(nome, titolo, modo, pseudo):
+    an = Animazione(titolo, 900, 480, 1.3)
+    A = [5, 2, 4, 6, 1, 3, 7, 8]
+    rad = _albero_ms(A, 1, 8, modo)
+    # posizione dei nodi: x al centro dell'intervallo, y per profondita'
+    nodi = []
+
+    def raccogli(v, d):
+        v["liv"] = d
+        for f in v["f"]:
+            raccogli(f, d + 1)
+        nodi.append(v)
+
+    raccogli(rad, 0)
+
+    def px(v):
+        return 30 + ((v["p"] + v["r"]) / 2 - 0.5) * 62 + 31 - 31
+
+    def py(v):
+        return 90 + v["liv"] * 78
+
+    fatti = []
+
+    def scena(corr, righe, nota):
+        s = ""
+        for v in nodi:
+            for f in v["f"]:
+                s += line(px(v) + 20, py(v), px(f) + 20, py(f), GRIGIO, 1.2)
+        for v in nodi:
+            x, y = px(v) + 20, py(v)
+            w = max(34, 20 * (v["r"] - v["p"] + 1) + 14)
+            fill = EVID if v is corr else (ORDINATO if v in fatti else "#ffffff")
+            s += rect(x - w / 2, y - 16, w, 32, fill=fill, stroke=TESTO, sw=1.4, rx=5)
+            testo = ",".join(str(k) for k in (v["A"] if v in fatti else A[v["p"] - 1:v["r"]]))
+            s += t(x, y + 4, testo, 11, TESTO, "middle", True)
+            if v in fatti:
+                s += t(x, y + 30, f"W={v['w']} D={v['d']}", 10, ROSSO, "middle", True)
+        s += an.pseudocodice(pseudo, righe, 600, 80, 285, 19)
+        s += t(600, 330, "W = lavoro T₁ del sottoproblema", 12, TESTO)
+        s += t(600, 348, "D = durata T∞ del sottoproblema", 12, TESTO)
+        s += t(600, 366, "D = max(D figli) + durata della fusione", 12, VERDE, bold=True)
+        s += t(20, 440, nota, 12, TESTO)
+        return s
+
+    an.frame(scena(None, set(), "albero di ricorsione su A = ⟨5,2,4,6,1,3,7,8⟩"), "albero di ricorsione di 8 elementi (le due metà sono indipendenti: spawn)")
+    # ordine post-visita
+    for v in nodi:
+        if not v["f"]:
+            fatti.append(v)
+    an.frame(scena(None, {2, 3} if modo == "pms" else {2}, "le 8 foglie costano 1 ciascuna (W = D = 1)"), "caso base: n = 1, un solo strand per foglia")
+    for v in nodi:
+        if v["f"]:
+            fatti.append(v)
+            n = v["r"] - v["p"] + 1
+            r_ = {1, 2, 3, 4, 5, 6} if modo == "ms" else {5, 6, 7, 8, 9}
+            an.frame(scena(v, r_, f"fusione di {n} elementi: lavoro {v['wm']}, durata {v['dm']} → W = {v['w']}, D = {v['d']}"),
+                     f"nodo [{v['p']}..{v['r']}]: W = {v['w']}, D = {v['d']}")
+    w, d = rad["w"], rad["d"]
+    an.frame(scena(rad, set(), f"radice: lavoro {w}, durata {d}, parallelismo {w}/{d} = {w / d:.2f}"),
+             f"risultato: T₁ = {w}, T∞ = {d}, parallelismo ≈ {w / d:.2f}", 2.5)
+    an.salva(nome)
+    return w, d
+
+
+def merge_sort_parallelo():
+    pseudo = [(1, "if p < r"), (2, "  q ← ⌊(p+r)/2⌋"), (3, "  spawn Merge-Sort′(A,p,q)"), (4, "  Merge-Sort′(A,q+1,r)"),
+              (5, "  sync"), (6, "  Merge(A,p,q,r)        ▷ seriale, costo n")]
+    w, d = _anim_ms("animazione-merge-sort-parallelo.svg",
+                    "Merge-Sort′ su ⟨5,2,4,6,1,3,7,8⟩: lavoro e durata (slide 16 p. 29) — modello: Merge di n elementi costa n",
+                    "ms", pseudo)
+    assert (w, d) == _ap.merge_sort_primo([0] * 8, 1, 8)
+
+
+def p_merge_sort_anim():
+    pseudo = [(1, "n ← r−p+1"), (2, "if n = 1: B[s] ← A[p]"), (3, "else  T ← nuovo array T[1..n]"),
+              (4, "  q ← ⌊(p+r)/2⌋;  q′ ← q−p+1"), (5, "  spawn P-Merge-Sort(A,p,q,T,1)"),
+              (6, "  P-Merge-Sort(A,q+1,r,T,q′+1)"), (7, "  sync"), (8, "  P-Merge(T,1,q′,q′+1,n,B,s)"),
+              (9, "  ▷ costo P-Merge: dal codice")]
+    rn = [5, 2, 4, 6, 1, 3, 7, 8]
+    w, d = _anim_ms("animazione-p-merge-sort.svg",
+                    "P-Merge-Sort su ⟨5,2,4,6,1,3,7,8⟩: lavoro e durata (slide 16 pp. 37–38) — costo di P-Merge contato dal codice",
+                    "pms", pseudo)
+    B = [None] * 8
+    assert (w, d) == _ap.p_merge_sort(rn, 1, 8, B, 1)
+
+
+# =================================================================== LEZIONE 17: ANALISI AMMORTIZZATA
+PSEUDO_MP = [(1, "PUSH(x):       costo reale 1"), (2, "POP():         costo reale 1 (pila non vuota)"),
+             (3, "MULTIPOP(k):   costo reale min(k, s)")]
+
+
+def pila_multipop():
+    an = Animazione("Pila con MULTIPOP: 4 PUSH e due MULTIPOP(3) (slide 17 pp. 7–10, 18–20, 26)", 900, 464, 1.4)
+    ops = [("PUSH", "A"), ("PUSH", "B"), ("PUSH", "C"), ("PUSH", "D"), ("MULTIPOP", 3), ("MULTIPOP", 3)]
+    pila = []
+    cum_reale = cum_tariffa = 0
+    log = []
+
+    def scena(righe, evid, nota):
+        s = t(30, 66, "pila (cima in alto)", 14, TESTO, bold=True)
+        for k in range(4):
+            y = 280 - k * 44
+            s += rect(60, y, 90, 38, fill="#ffffff", stroke=GRIGIO, sw=1, rx=3)
+        for k, e in enumerate(pila):
+            y = 280 - k * 44
+            s += rect(60, y, 90, 38, fill=EVID if e == evid else "#fff7c2", stroke=TESTO, sw=1.6, rx=3)
+            s += t(105, y + 25, e, 18, TESTO, "middle", True)
+            s += circle(168, y + 19, 9, GIALLO, TESTO, 1.2) + t(184, y + 24, "1 moneta", 12, GIALLO, bold=True)
+        s += t(30, 340, f"Φ = elementi in pila = {len(pila)}   monete = {len(pila)}", 14, VIOLA, bold=True)
+        # tabella
+        s += t(330, 80, "operazione", 13, TESTO, bold=True) + t(470, 80, "costo reale", 13, TESTO, bold=True)
+        s += t(560, 80, "tariffa", 13, TESTO, bold=True) + t(640, 80, "ΔΦ", 13, TESTO, bold=True) + t(700, 80, "ĉ = c + ΔΦ", 13, TESTO, bold=True)
+        for k, (nome, c, tar, dphi, ch) in enumerate(log):
+            y = 104 + k * 24
+            f = EVID if k == len(log) - 1 else None
+            if f:
+                s += rect(322, y - 16, 520, 22, fill=EVID, stroke="none", rx=2)
+            s += t(330, y, nome, 13, TESTO, mono=True) + t(500, y, c, 13, TESTO, "middle", True) + t(580, y, tar, 13, TESTO, "middle", True)
+            s += t(650, y, f"{dphi:+d}", 13, TESTO, "middle", True) + t(745, y, ch, 13, TESTO, "middle", True)
+        s += t(330, 270, f"costo reale cumulato S = {cum_reale}", 14, ROSSO, bold=True)
+        s += t(330, 292, f"tariffe cumulate = {cum_tariffa}  (≥ S: credito = {cum_tariffa - cum_reale} ≥ 0)", 14, VERDE, bold=True)
+        s += t(330, 316, f"limite aggregazione: S ≤ 2·(numero di PUSH) = 2·{sum(1 for o in ops[:len(log)] if o[0] == 'PUSH')}", 13, TESTO)
+        s += an.pseudocodice(PSEUDO_MP, righe, 330, 350, 480, 19)
+        s += t(20, 418, nota, 12, TESTO)
+        return s
+
+    an.frame(scena(set(), None, "pila inizialmente vuota, credito 0, Φ = 0"), "stato iniziale: pila vuota")
+    for nome, arg in ops:
+        phi0 = len(pila)
+        if nome == "PUSH":
+            pila.append(arg)
+            c, tar, righe = 1, 2, {1}
+            etic = f"PUSH({arg})"
+        else:
+            c = min(arg, len(pila))
+            del pila[len(pila) - c:]
+            tar, righe = 0, {3}
+            etic = f"MULTIPOP({arg})"
+        cum_reale += c
+        cum_tariffa += tar
+        dphi = len(pila) - phi0
+        log.append((etic, c, tar, dphi, c + dphi))
+        nota = ("la tariffa 2 paga l'inserimento (1) e lascia 1 moneta sull'elemento per la sua futura rimozione" if nome == "PUSH"
+                else f"rimuove {c} elementi (min(k, s)) pagando con le loro monete: tariffa 0; ΔΦ = −{c} cancella il costo")
+        an.frame(scena(righe, arg if nome == "PUSH" else None, nota), f"{etic}: costo reale {c}, tariffa {tar}, ĉ = {c + dphi}")
+    an.frame(scena(set(), None, "6 operazioni, 8 eventi elementari: costo reale 8 ≤ tariffe 8 (4·2 + 0 + 0); credito finale 0"),
+             "totale: costo reale 8, tariffe 8, credito finale 0", 2.5)
+    assert cum_reale == 8 and cum_tariffa == 8
+    an.salva("animazione-pila-con-multipop.svg")
+
+
+PSEUDO_INC = [(1, "INCREMENT(A)"), (2, "i ← 0"), (3, "while i < k and A[i] = 1"), (4, "    A[i] ← 0"), (5, "    i ← i + 1"),
+              (6, "if i < k"), (7, "    A[i] ← 1")]
+
+
+def contatore_binario():
+    an = Animazione("Contatore binario a 4 bit: 8 INCREMENT da 0000 (slide 17 pp. 11–16, 21, 27)", 900, 484, 0.8)
+    k = 4
+    A = [0] * k
+    tot = [0]
+    contati = []
+
+    def scena(righe, i, evid, nota, riga_n):
+        s = t(40, 66, "A[3] A[2] A[1] A[0]", 14, TESTO, bold=True, mono=True)
+        for j in range(k - 1, -1, -1):
+            x = 40 + (k - 1 - j) * 62
+            col = EVID if j in evid else ("#fff7c2" if A[j] else "#ffffff")
+            s += rect(x, 78, 56, 50, fill=col, stroke=TESTO, sw=1.6, rx=3)
+            s += t(x + 28, 112, A[j], 24, TESTO, "middle", True)
+        if i is not None and i < k:
+            x = 40 + (k - 1 - i) * 62 + 28
+            s += freccia_su(x, 134, "i", ROSSO)
+        val = sum(A[j] << j for j in range(k))
+        s += t(40, 200, f"valore = {val}   bit a 1: Φ = {sum(A)}", 14, VIOLA, bold=True)
+        s += t(40, 224, f"costo reale cumulato S = {tot[0]}   (n incrementi eseguiti: {riga_n})", 14, ROSSO, bold=True)
+        s += t(40, 250, f"limite: S < 2n = {2 * riga_n}", 13, VERDE, bold=True)
+        for q, (inc, c, rs, st_, ch) in enumerate(contati):
+            y = 290 + q * 18 - max(0, len(contati) - 9) * 18
+            s += t(40, y, f"INCREMENT {inc}:  t = {rs} reset, s = {st_} set,  c = {c},  ĉ = c + ΔΦ = {ch}", 12, TESTO, mono=True)
+        s += an.pseudocodice(PSEUDO_INC, righe, 560, 80, 320, 21)
+        s += t(560, 290, "t = bit resettati, s ∈ {0, 1} bit impostati", 12, TESTO)
+        s += t(560, 308, "ΔΦ = s − t   ⇒   ĉ = (t + s) + (s − t) = 2s ≤ 2", 12, VERDE, bold=True)
+        s += t(20, 438, nota, 12, TESTO)
+        return s
+
+    an.frame(scena(set(), None, set(), "contatore a 0, Φ = 0", 0), "stato iniziale 0000")
+    for n in range(1, 9):
+        i = 0
+        r_ = s_ = 0
+        phi0 = sum(A)
+        an.frame(scena({1, 2}, 0, set(), f"INCREMENT #{n}: i ← 0", n - 1), f"incremento {n}: i ← 0")
+        while i < k and A[i] == 1:
+            A[i] = 0
+            tot[0] += 1
+            r_ += 1
+            an.frame(scena({3, 4, 5}, i, {i}, f"A[{i}] = 1 → reset a 0 (costo 1, pagato dalla moneta del bit)", n), f"incremento {n}: reset di A[{i}]")
+            i += 1
+        if i < k:
+            A[i] = 1
+            tot[0] += 1
+            s_ = 1
+            an.frame(scena({6, 7}, i, {i}, f"A[{i}] = 0 → set a 1 (costo 1, tariffa 2: una moneta resta sul bit)", n), f"incremento {n}: set di A[{i}]")
+        contati.append((n, r_ + s_, r_, s_, r_ + s_ + sum(A) - phi0))
+    an.frame(scena(set(), None, set(), "8 incrementi: 15 inversioni (8+4+2+1), non 8×4 = 32; ĉ = 2 per ogni incremento (2s con s = 1)", 8),
+             f"totale S(8) = {tot[0]} < 2·8 = 16", 2.5)
+    assert tot[0] == 15
+    an.salva("animazione-contatore-binario.svg")
+
+
+def splay_ammortizzato():
+    PSEUDO = [(1, "Φ(T) = Σ_x r(x),   r(x) = log₂ d(x)"), (2, "costo reale c = rotazioni"), (3, "ĉ = c + Φ(dopo) − Φ(prima)")]
+    an = Animazione("Splay(5) su una catena di 5 nodi: il potenziale dopo ogni rotazione (slide 17 pp. 38–40)", 900, 470, 1.5)
+    T = _Alb(_bst([1, 2, 3, 4, 5]))
+
+    def dim(x):
+        return 0 if x is None else 1 + dim(x.left) + dim(x.right)
+
+    def tutti(x):
+        return [] if x is None else tutti(x.left) + [x] + tutti(x.right)
+
+    def phi():
+        return sum(math.log2(dim(x)) for x in tutti(T.root))
+
+    x = T.root
+    while x.right is not None:
+        x = x.right
+    phi0 = phi()
+    rot = [0]
+
+    def scena(nota, righe):
+        et = {n: f"d={dim(n)}" for n in tutti(T.root)}
+        s = _disegna_albero(T.root, x0=20, y0=80, w=470, dy=62, col={x: EVID}, etich=et, r=16)
+        s += t(20, 400, f"Φ = Σ log₂ d(x) = {phi():.3f}      rotazioni c = {rot[0]}", 15, VIOLA, bold=True)
+        s += t(20, 424, f"ĉ = c + Φ − Φ₀ = {rot[0]} + ({phi():.3f} − {phi0:.3f}) = {rot[0] + phi() - phi0:.3f}", 15, VERDE, bold=True)
+        s += an.pseudocodice(PSEUDO, righe, 540, 100, 330, 21)
+        s += t(540, 190, nota, 12, TESTO)
+        return s
+
+    an.frame(scena("catena: d = 5, 4, 3, 2, 1  →  Φ = log₂(5·4·3·2·1) = log₂ 120", {1}), "albero di partenza: Φ = 6,907")
+
+    def emetti(righe, nota, cap):
+        rot[0] += 1
+        an.frame(scena(nota[:70], {2}), f"{cap}: Φ = {phi():.3f}")
+
+    # _splay_frames conta 1 rotazione alla volta nei callback: per le doppie rotazioni emette due volte
+    _splay_frames(T, x, emetti)
+    an.frame(scena("ĉ ≈ 2,415 = O(1) per questo splay: la forma si è ‘bilanciata’", {3}),
+             f"4 rotazioni, ΔΦ = {phi() - phi0:.3f}, ĉ = {rot[0] + phi() - phi0:.3f}", 2.5)
+    assert rot[0] == 4 and abs(phi() - 5.322) < 5e-4
+    an.salva("animazione-splay-ammortizzato.svg")
+
+
 if __name__ == "__main__":
     backtracking_anim()
     generazione_di_permutazioni_anim()
@@ -2762,3 +3350,13 @@ if __name__ == "__main__":
     shortest_job_first()
     optimal_scheduling()
     exhaustive_scheduling()
+
+    fibonacci_ricorsivo()
+    p_fib()
+    ricerca_binaria()
+    p_merge()
+    merge_sort_parallelo()
+    p_merge_sort_anim()
+    pila_multipop()
+    contatore_binario()
+    splay_ammortizzato()

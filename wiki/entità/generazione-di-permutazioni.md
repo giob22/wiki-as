@@ -135,5 +135,5 @@ _Aggiornato: 2026-11-26 — ingest 15 - Backtracking.pdf_
 
 <!-- nav:inizio -->
 ---
-**Lezione 15 · pagina 3 di 3** · ← [[backtracking|Backtracking]] · [[lezioni|Indice]] · fine del libro →
+**Lezione 15 · pagina 3 di 3** · ← [[backtracking|Backtracking]] · [[lezioni|Indice]] · [[lezione-16-algoritmi-paralleli|Lezione 16: introduzione e riepilogo]] →
 <!-- nav:fine -->

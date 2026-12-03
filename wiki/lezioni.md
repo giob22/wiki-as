@@ -154,3 +154,25 @@ Il wiki si legge come un libro: ogni lezione si apre con la sua pagina di introd
 1. [[lezione-15-backtracking|Introduzione e riepilogo]]
 2. [[backtracking|Backtracking]]
 3. [[generazione-di-permutazioni|Generazione di tutte le permutazioni]]
+
+## Lezione 16 — Algoritmi paralleli
+1. [[lezione-16-algoritmi-paralleli|Introduzione e riepilogo]]
+2. [[multithreading-dinamico|Multithreading dinamico (spawn, sync, parallel)]]
+3. [[fibonacci-ricorsivo|Fibonacci ricorsivo (FIB)]]
+4. [[dag-di-calcolo|DAG di calcolo (strand, spawn, sync)]]
+5. [[lavoro-durata-parallelismo|Lavoro, durata, speedup e parallelismo]]
+6. [[p-fib|P-FIB (Fibonacci parallelo)]]
+7. [[merge-sort-parallelo|Merge-Sort′ (Merge Sort parallelo con Merge seriale)]]
+8. [[p-merge|P-Merge (fusione parallela)]]
+9. [[ricerca-binaria|Ricerca binaria (Binary-Search, versione di P-Merge)]]
+10. [[p-merge-sort|P-Merge-Sort (Merge Sort parallelo con P-Merge)]]
+
+## Lezione 17 — Analisi ammortizzata
+1. [[lezione-17-analisi-ammortizzata|Introduzione e riepilogo]]
+2. [[analisi-ammortizzata|Analisi ammortizzata]]
+3. [[metodo-dell-aggregazione|Metodo dell'aggregazione]]
+4. [[pila-con-multipop|Pila con MULTIPOP]]
+5. [[contatore-binario|Contatore binario (INCREMENT)]]
+6. [[metodo-dell-accantonamento|Metodo dell'accantonamento (o dei crediti)]]
+7. [[metodo-del-potenziale|Metodo del potenziale]]
+8. [[analisi-ammortizzata-degli-splay-tree|Analisi ammortizzata degli splay tree]]

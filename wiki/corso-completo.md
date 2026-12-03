@@ -24,6 +24,8 @@ Testo unico di studio del corso (LM Ingegneria Informatica, UNINA, Prof. Stefano
 | 13 | [[#Lezione 13 — Algoritmi di visita di un grafo\|Algoritmi di visita di un grafo]] | 13 - Algoritmi di visita di un grafo.pdf |
 | 14 | [[#Lezione 14 — Backpropagation\|Backpropagation]] | 14 - Backpropagation.pdf |
 | 15 | [[#Lezione 15 — Backtracking\|Backtracking]] | 15 - Backtracking.pdf |
+| 16 | [[#Lezione 16 — Algoritmi paralleli\|Algoritmi paralleli]] | 16 - Algoritmi paralleli.pdf |
+| 17 | [[#Lezione 17 — Analisi ammortizzata\|Analisi ammortizzata]] | 17 - Analisi ammortizzata.pdf |
 
 ## Lezione 0 — Presentazione del corso e convenzioni per lo pseudocodice
 
@@ -4285,3 +4287,640 @@ void generate_permutations(int n) {
 ```
 
 *Approfondimenti nel wiki: [[backtracking]], [[generazione-di-permutazioni]]*
+
+## Lezione 16 — Algoritmi paralleli
+
+*Fonte: 16 - Algoritmi paralleli.pdf (39 pagine di slide). La lezione è organizzata per concetto: prima gli strumenti (modello di programmazione, DAG, misure), poi gli esempi (Fibonacci, Merge Sort).*
+
+### Dagli algoritmi seriali a quelli paralleli · [[16 - Algoritmi paralleli.pdf#page=1|p. 1]]–[[16 - Algoritmi paralleli.pdf#page=4|4]]
+
+Gli algoritmi visti finora sono **seriali**: pensati per un computer con un solo processore, che esegue **un'istruzione alla volta**. Gli algoritmi **paralleli** sono pensati per un computer **multi-processore**, che può eseguire **più istruzioni contemporaneamente**, e permettono di sfruttare la crescente disponibilità di computer paralleli:
+- computer multi-processore o multi-core (a **memoria condivisa**);
+- cluster di computer con rete di interconnessione;
+- supercomputer.
+
+Nei sistemi a **memoria distribuita** i processi comunicano **scambiandosi messaggi**. Il corso considera i sistemi a **memoria condivisa**: l'elaborazione viene suddivisa fra più **thread** che operano in parallelo. I thread possono anche **alternarsi in esecuzione su un singolo processore**: avere più thread non significa avere più processori.
+
+### Modelli di programmazione · [[16 - Algoritmi paralleli.pdf#page=4|p. 4]]–[[16 - Algoritmi paralleli.pdf#page=9|9]]
+
+- **Threading statico:** è compito del programmatore **creare e distruggere** i thread e gestire la **comunicazione** fra thread.
+- **Multithreading dinamico:** si usano **piattaforme concorrenti** (spesso librerie di runtime, per esempio OpenMP) che richiedono al programmatore di **specificare le operazioni da parallelizzare** e **bilanciano automaticamente il carico** fra i thread.
+
+**Esempio di threading statico (C++11).** Il programma crea due thread con `std::thread`, che eseguono `foo` e `bar` (ognuna dorme un secondo per simulare un'operazione costosa); il thread principale attende con `join()` che entrambi finiscano. Poiché i due thread vanno in parallelo il tempo totale è circa 1 s e non 2 s; senza i `join` il programma potrebbe terminare prima dei thread.
+
+```cpp
+std::thread helper1 (foo);     // crea e avvia un thread che esegue foo
+std::thread helper2 (bar);     // crea e avvia un thread che esegue bar
+helper1.join();                // aspetta la fine di helper1
+helper2.join();                // aspetta la fine di helper2
+```
+
+**Esempio di multithreading dinamico (OpenMP).** La direttiva `#pragma omp parallel for` dice che le iterazioni del ciclo possono andare in parallelo (la variabile `i` è privata di default); la ripartizione fra i thread è decisa dal runtime:
+
+```c
+void simple(int n, float *a, float *b)
+{
+    int i;
+    #pragma omp parallel for
+    for (i=1; i<n; i++)    /* i is private by default */
+        b[i] = (a[i] + a[i-1]) / 2.0;
+}
+```
+
+Le iterazioni sono **indipendenti** (la $i$-esima scrive solo `b[i]`), quindi parallelizzarle è lecito.
+
+**Il corso assume il multithreading dinamico**, perché:
+- è una **semplice estensione** del modello di programmazione seriale;
+- **eliminando** costrutti o direttive di parallelizzazione (per esempio `#pragma`) si ottiene un **programma seriale funzionante**;
+- permette di **quantificare il parallelismo** con i concetti di *lavoro* e *durata*;
+- è facilmente implementabile con piattaforme concorrenti.
+
+```c
+// versione parallela                  // versione seriale
+#pragma omp parallel for               for (int i = 0; i < n; i++)
+for (int i = 0; i < n; i++)                C[i] = A[i] + B[i];
+    C[i] = A[i] + B[i];
+```
+
+### `spawn`, `sync` e `parallel` · [[16 - Algoritmi paralleli.pdf#page=14|p. 14]]
+
+Le **parole chiave della concorrenza** dello pseudocodice sono `spawn`, `sync` e `parallel`:
+- con **`spawn`** la procedura madre può **generare** una procedura figlia e **continuare la propria esecuzione**;
+- è compito dello **scheduler** decidere quali procedure eseguire contemporaneamente, assegnandole ai processori disponibili: `spawn` *permette* il parallelismo, non lo impone;
+- **`sync`** indica che la procedura madre deve **aspettare che siano terminate tutte le procedure figlie** prima di procedere.
+
+*(La slide elenca anche `parallel` ma non lo spiega né lo usa negli pseudocodici della lezione.)*
+
+### Esempio: i numeri di Fibonacci · [[16 - Algoritmi paralleli.pdf#page=10|p. 10]]–[[16 - Algoritmi paralleli.pdf#page=13|13]]
+
+I numeri di Fibonacci sono definiti ricorsivamente: $F_0 = 0$, $F_1 = 1$, $F_i = F_{i-1} + F_{i-2}$ per $i \ge 2$. Implementazione ricorsiva (le righe, scombinate nel testo della slide, sono qui nel loro ordine logico):
+
+```
+FIB(n)
+1  if n ≤ 1
+2      return n
+3  else x ← FIB(n−1)
+4       y ← FIB(n−2)
+5       return x+y
+```
+
+**Che complessità?** Non banale: ogni chiamata genera due chiamate ricorsive, di dimensione $n-1$ e $n-2$, ed esegue un numero costante di operazioni aggiuntive. Approccio suggerito: **albero di ricorsione**. L'albero ha **profondità $n-1$** e ogni nodo interno genera due figli (per esempio l'albero delle chiamate di `FIB(5)`): si noti la **ripetizione del calcolo degli stessi sottoproblemi**. Si ricava subito un limite superiore:
+
+$$
+T(n) = O(2^n) \tag{1}
+$$
+
+E il limite stretto? Indizio della slide: ha a che fare con la **sezione aurea** $\varphi = (1+\sqrt 5)/2 \approx 1{,}618$. Spiegazione: la ricorrenza $T(n) = T(n-1) + T(n-2) + c$ è, a meno della costante additiva $c$, quella di Fibonacci stesso; il numero di chiamate è $2F_{n+1} - 1$ ($1, 3, 5, 9, 15, \dots$) e $F_n = \Theta(\varphi^n)$, quindi $T(n) = \Theta(\varphi^n)$ (dimostrazione completa nella pagina [[fibonacci-ricorsivo]]).
+
+### Fibonacci parallelo: P-FIB · [[16 - Algoritmi paralleli.pdf#page=14|p. 14]]
+
+```
+P-FIB(n)
+1  if n ≤ 1
+2      return n
+3  else x ← spawn P-FIB(n−1)
+4       y ← P-FIB(n−2)
+5       sync
+6       return x+y
+```
+
+Le due chiamate ricorsive sono indipendenti: `P-FIB(n−1)` viene **generata** e la madre prosegue con `P-FIB(n−2)`; il `sync` garantisce che `x` e `y` siano pronti prima della somma.
+
+### Il DAG di calcolo · [[16 - Algoritmi paralleli.pdf#page=15|p. 15]], [[16 - Algoritmi paralleli.pdf#page=16|16]], [[16 - Algoritmi paralleli.pdf#page=18|18]]
+
+È utile rappresentare l'insieme delle istruzioni di un programma multithread come un **grafo orientato aciclico** (DAG):
+- ogni **vertice** è un'istruzione, o una sequenza di istruzioni **senza alcun controllo parallelo** (uno **strand**);
+- gli **archi** sono dipendenze: l'arco $(u, v)$ indica che $u$ deve essere eseguito **prima** di $v$;
+- un vertice con **due successori**: uno di essi è stato generato da un `spawn`;
+- un vertice con **più predecessori**: i predecessori si ricongiungono a causa di un `sync`;
+- se c'è un cammino da $u$ a $v$ i due strand sono **logicamente in serie**, altrimenti **in parallelo**.
+
+**DAG di `P-FIB(4)`** (figura di p. 16/18): ogni cerchio è uno strand; nero = righe 1–3, grigio = righe 4–5, bianco = riga 6. Le procedure generate con `spawn` sono in giallo chiaro, quelle chiamate in giallo scuro. Gli archi di generazione e di chiamata vanno verso il basso, quelli di continuazione sono orizzontali, quelli di ritorno vanno verso l'alto. Ogni chiamata con $n \ge 2$ ha 3 strand; una chiamata di base ne ha 1: con 4 chiamate non di base e 5 di base si hanno $3 \cdot 4 + 5 = 17$ strand.
+
+![[16-algoritmi-paralleli-p18-dag-p-fib-4.png]]
+*DAG di calcolo di P-FIB(4); in rosso il cammino critico, di 8 strand.*
+
+### Lavoro, durata e leggi di parallelismo · [[16 - Algoritmi paralleli.pdf#page=17|p. 17]], [[16 - Algoritmi paralleli.pdf#page=19|19]]–[[16 - Algoritmi paralleli.pdf#page=23|23]]
+
+L'efficienza di un algoritmo multithread si misura con:
+- il **lavoro** $T_1$: il tempo totale per eseguire l'intero calcolo **su un processore**, cioè la **somma dei tempi** di tutti gli strand del DAG;
+- la **durata** $T_\infty$: il tempo **più lungo** lungo **un qualsiasi cammino** del DAG (cammino critico).
+
+Se ogni strand richiede una unità di tempo: il lavoro è il **numero di vertici**, la durata il numero di vertici del **cammino critico**. Trovare un cammino critico in un DAG richiede $\Theta(V + E)$. Per `P-FIB(4)`: **lavoro $= 17$, durata $= 8$** (cammino: tre strand neri, il grigio di `P-FIB(2)`, la chiamata di base, tre strand bianchi: $3 + 1 + 1 + 3 = 8$).
+
+Il tempo effettivo $T_P$ su $P$ processori dipende anche da **quanti processori** ci sono e da **come lo scheduler** assegna gli strand. Un'**unità di lavoro** è la quantità che un processore esegue in un'unità di tempo.
+
+- **Legge della durata:** un computer con $P$ processori non può essere più veloce di uno con processori illimitati:
+$$
+T_P \ge T_\infty \tag{2}
+$$
+- **Legge del lavoro:** $P$ processori eseguono $P$ unità di lavoro per unità di tempo, quindi in tempo $T_P$ eseguono $P\,T_P$; poiché il lavoro da fare è $T_1$, $P\,T_P \ge T_1$:
+$$
+T_P \ge \frac{T_1}{P} \tag{3}
+$$
+- **Speedup** su $P$ processori: $T_1/T_P$. Dalla legge del lavoro è **al più $P$**. Se è $\Theta(P)$ lo speedup è **lineare**; se è esattamente $P$, **lineare perfetto**. *(Domanda della slide: si può avere uno speedup non lineare? Sì, sublineare, per esempio quando $P$ supera il parallelismo; superlineare è invece escluso dalla legge del lavoro.)*
+- **Parallelismo** del calcolo: $T_1/T_\infty$. Come limite superiore indica lo **speedup massimo** con un numero qualsiasi di processori; quando $P$ supera il parallelismo non si ha speedup lineare perfetto, e quanto più si va oltre meno perfetto è; come rapporto, indica la **quantità media di lavoro eseguibile in parallelo** in ogni passo lungo il cammino critico.
+
+**Esempio:** per `P-FIB(4)` il parallelismo è $17/8 = 2{,}125$: non si può ottenere uno speedup molto più che doppio, qualunque sia il numero di processori. Per valori più grandi di $n$ il parallelismo è più elevato.
+
+### Analisi di P-FIB · [[16 - Algoritmi paralleli.pdf#page=24|p. 24]]–[[16 - Algoritmi paralleli.pdf#page=28|28]]
+
+**Lavoro.** Con un solo processore le due chiamate ricorsive vengono eseguite in sequenza (test, `P-FIB(n−1)`, `P-FIB(n−2)`, somma): la ricorrenza è quella del Fibonacci seriale, $T_1(n) = T_1(n-1) + T_1(n-2) + \Theta(1)$, quindi
+
+$$
+T_1(n) = \Theta(\varphi^n), \qquad \varphi = \frac{1+\sqrt5}{2} \approx 1{,}618 \tag{4}
+$$
+
+**Durata.** Con processori illimitati le due chiamate procedono insieme; la somma finale attende entrambi i risultati (`sync`): $T_\infty(n) = \max\{T_\infty(n-1), T_\infty(n-2)\} + \Theta(1)$ (i costi costanti di `spawn` e `sync` sono inclusi nel $\Theta(1)$). Il ramo più lungo è quello di dimensione $n-1$ (modello a costo unitario):
+
+$$
+\begin{aligned}
+T_\infty(n) &= T_\infty(n-1) + c \\
+&= T_\infty(n-2) + 2c \\
+&= T_\infty(n-3) + 3c = \dots \\
+&= T_\infty(1) + (n-1)c = \Theta(n)
+\end{aligned} \tag{5}
+$$
+
+Il lavoro è esponenziale, il cammino critico lineare.
+
+**Parallelismo.** $T_1/T_\infty$: per `P-FIB(4)` è $17/8 = 2{,}125$; in generale $\Theta(\varphi^n/n)$. Se $P$ è molto minore del parallelismo, uno scheduler ideale ed efficiente può ottenere $T_P \approx T_1/P$ e quindi speedup $\approx P$; **lo speedup quasi lineare non è garantito**: dipende anche dalla schedulazione e dai costi di parallelizzazione.
+
+**Parallelismo ed efficienza.** Un elevato parallelismo **non implica** un algoritmo efficiente (ipotesi: operazioni aritmetiche a costo costante):
+
+| Algoritmo | Lavoro | Durata |
+|---|---|---|
+| Fibonacci ricorsivo seriale | $\Theta(\varphi^n)$ | $\Theta(\varphi^n)$ |
+| Fibonacci ricorsivo parallelo | $\Theta(\varphi^n)$ | $\Theta(n)$ |
+| Fibonacci iterativo seriale | $\Theta(n)$ | $\Theta(n)$ |
+
+Anche con infiniti processori, P-FIB **non migliora asintoticamente** il tempo della versione iterativa.
+
+### Merge Sort parallelo con Merge seriale · [[16 - Algoritmi paralleli.pdf#page=29|p. 29]]
+
+Essendo basato sul divide et impera, [[merge-sort]] si presta a una implementazione multithread: le due metà sono indipendenti.
+
+```
+Merge-Sort′ (A,p,r)
+1  if p<r
+2     then q ← ⌊(p+r)/2⌋
+3          spawn Merge-Sort′ (A,p,q)
+4          Merge-Sort′ (A,q+1,r)
+5          sync
+6          Merge (A,p,q,r)
+```
+
+(Nel testo della slide le chiamate ricorsive delle righe 3–4 compaiono senza apice.) Analisi:
+- **lavoro** $\mathrm{MS}'_1(n) = 2\,\mathrm{MS}'_1(n/2) + \Theta(n) = \Theta(n \lg n)$;
+- **durata** $\mathrm{MS}'_\infty(n) = \mathrm{MS}'_\infty(n/2) + \Theta(n) = \Theta(n)$ (le due chiamate vanno insieme, il `Merge` è seriale);
+- il **parallelismo non è elevato**: $\Theta(n\lg n)/\Theta(n) = \Theta(\lg n)$.
+
+### Merge parallelo: l'idea · [[16 - Algoritmi paralleli.pdf#page=30|p. 30]]–[[16 - Algoritmi paralleli.pdf#page=32|32]]
+
+Per aumentare il parallelismo si rende multithread anche `Merge`. Si devono fondere due sottoarray ordinati $T[p_1..r_1]$ (lunghezza $n_1 = r_1 - p_1 + 1$) e $T[p_2..r_2]$ (lunghezza $n_2 = r_2 - p_2 + 1$) in un sottoarray $A[p_3..r_3]$ di lunghezza $n_1 + n_2$; si suppone $n_1 \ge n_2$.
+
+1. Si trova l'**elemento di mezzo** (mediana) di $T[p_1..r_1]$: $x = T[q_1]$ con $q_1 = \lfloor (p_1 + r_1)/2 \rfloor$.
+2. Con la **ricerca binaria** si trova l'indice $q_2$ del **primo elemento di $T[p_2..r_2]$ maggiore o uguale a $x$**.
+3. Si calcola $q_3 = p_3 + (q_1 - p_1) + (q_2 - p_2)$ e si pone $A[q_3] = x$ (davanti a $x$ ci sono $q_1 - p_1$ elementi del primo sottoarray e $q_2 - p_2$ del secondo, tutti minori o uguali a $x$).
+4. Si fonde **ricorsivamente** $T[p_1..q_1-1]$ con $T[p_2..q_2-1]$ in $A[p_3..q_3-1]$, e $T[q_1+1..r_1]$ con $T[q_2..r_2]$ in $A[q_3+1..r_3]$.
+
+![[16-algoritmi-paralleli-p31-p-merge-schema.png]]
+*Schema di P-Merge: i due sottoarray, la mediana $x$, gli indici $q_1$, $q_2$, $q_3$ e le due zone di $A$.*
+
+**Caso base:** entrambi i sottoarray $T[p_1..r_1]$ e $T[p_2..r_2]$ vuoti: non c'è nulla da fare. Occorre gestire bene il sottoarray vuoto ($T[p_2..r_2]$ se $n_1 \ge n_2$). Ad ogni passo la dimensione complessiva dei sottoproblemi **diminuisce di una unità**.
+
+### Ricerca binaria · [[16 - Algoritmi paralleli.pdf#page=33|p. 33]]
+
+Dato un sottoarray ordinato $T[p..r]$ e una chiave $x$, restituisce $p$ se $T[p..r]$ è vuoto ($r < p$) oppure $x \le T[p]$; altrimenti il massimo indice $q$ ($p < q \le r+1$) tale che $T[q-1] < x$. Complessità $\Theta(\lg n)$, con $n = r - p + 1$.
+
+```
+Binary-Search (x,T,p,r)
+1  low ← p
+2  high ← max (p, r+1)
+3  while low < high
+4      mid ← ⌊(low + high)/2⌋
+5      if x ≤ T[mid]
+6          high ← mid
+7      else low ← mid + 1
+8  return high
+```
+
+### La funzione P-Merge · [[16 - Algoritmi paralleli.pdf#page=34|p. 34]]
+
+A differenza di `Merge`, `P-Merge` **non richiede che i due sottoarray siano adiacenti** e inserisce gli elementi fusi in un **vettore passato come parametro**.
+
+```
+P-Merge (T,p1,r1,p2,r2,A,p3)
+1   n1 ← r1−p1+1
+2   n2 ← r2−p2+1
+3   if n1 < n2              ▷ assicura che n1 ≥ n2
+4       scambia p1 con p2
+5       scambia r1 con r2
+6       scambia n1 con n2
+7   if n1 = 0               ▷ entrambi vuoti?
+8       return
+9   else q1 ← ⌊(p1+r1)/2⌋
+10      q2 ← Binary-Search (T[q1],T,p2,r2)
+11      q3 ← p3+(q1−p1)+(q2−p2)
+12      A[q3] ← T[q1]
+13      spawn P-Merge (T,p1,q1−1,p2,q2−1,A,p3)
+14      P-Merge (T,q1+1,r1,q2,r2,A,q3+1)
+15      sync
+```
+
+(Numerazione delle righe aggiunta.)
+
+### Analisi di P-Merge · [[16 - Algoritmi paralleli.pdf#page=35|p. 35]], [[16 - Algoritmi paralleli.pdf#page=36|36]]
+
+**Durata.** $\mathrm{PM}_\infty(n)$ è la durata di una invocazione che fonde $n = n_1 + n_2$ elementi. La chiamata generata e quella eseguita operano in parallelo: conta la più costosa. Nel caso peggiore una chiamata fonde $\lfloor n_1/2 \rfloor + n_2$ elementi, e poiché $n_2 = (n_2 + n_2)/2 \le (n_1+n_2)/2 = n/2$:
+
+$$
+\left\lfloor \frac{n_1}{2} \right\rfloor + n_2 \le \frac{n_1}{2} + \frac{n_2}{2} + \frac{n_2}{2} \le \frac{n_1 + n_2}{2} + \frac n4 = \frac{3n}{4} \tag{6}
+$$
+
+$$
+\mathrm{PM}_\infty(n) = \mathrm{PM}_\infty(3n/4) + \Theta(\lg n) \tag{7}
+$$
+
+Il teorema dell'esperto **non si applica**, ma si può dimostrare che $\mathrm{PM}_\infty(n) = \Theta(\lg^2 n)$.
+
+**Lavoro.** $\mathrm{PM}_1(n) = \Omega(n)$ perché bisogna **copiare $n$ elementi** da $T$ ad $A$. Nel caso peggiore, poiché le due invocazioni ricorsive fondono al più $n$ elementi ($n-1$ per la precisione):
+
+$$
+\mathrm{PM}_1(n) = \mathrm{PM}_1(\alpha n) + \mathrm{PM}_1((1-\alpha)n) + O(\lg n), \qquad \tfrac14 \le \alpha \le \tfrac34 \tag{8}
+$$
+
+con $\alpha$ che può variare a ogni livello di ricorsione (per quanto dimostrato in (6)). Con il **metodo di sostituzione** si dimostra $\mathrm{PM}_1(n) = O(n)$, quindi $\mathrm{PM}_1(n) = \Theta(n)$.
+
+**Parallelismo di P-Merge:** $\mathrm{PM}_1(n)/\mathrm{PM}_\infty(n) = \Theta(n / \lg^2 n)$.
+
+### P-Merge-Sort · [[16 - Algoritmi paralleli.pdf#page=37|p. 37]], [[16 - Algoritmi paralleli.pdf#page=38|38]]
+
+`P-Merge-Sort` riceve come argomento un sottoarray $B$ che conterrà l'array ordinato; $T$ è un array temporaneo che memorizza i due sottoarray ordinati che poi vengono fusi.
+
+```
+P-Merge-Sort (A,p,r,B,s)
+1   n ← r−p+1
+2   if n = 1
+3       B[s] ← A[p]
+4   else sia T[1..n] un nuovo array
+5        q ← ⌊(p+r)/2⌋
+6        q′ ← q−p+1
+7        spawn P-Merge-Sort (A,p,q,T,1)
+8        P-Merge-Sort (A,q+1,r,T,q′+1)
+9        sync
+10       P-Merge (T,1,q′,q′+1,n,B,s)
+```
+
+(Numerazione delle righe aggiunta.) Analisi:
+- **lavoro** $\mathrm{PMS}_1(n) = 2\,\mathrm{PMS}_1(n/2) + \mathrm{PM}_1(n) = 2\,\mathrm{PMS}_1(n/2) + \Theta(n)$, uguale a Merge Sort: $\Theta(n\lg n)$;
+- **durata**: le due chiamate ricorsive operano in parallelo e hanno costo uguale, quindi $\mathrm{PMS}_\infty(n) = \mathrm{PMS}_\infty(n/2) + \mathrm{PM}_\infty(n) = \mathrm{PMS}_\infty(n/2) + \Theta(\lg^2 n)$; il teorema dell'esperto non si applica ma si dimostra $\Theta(\lg^3 n)$;
+- **parallelismo** $\Theta(n\lg n)/\Theta(\lg^3 n) = \Theta(n/\lg^2 n)$, molto migliore di quello di Merge-Sort′ ($\Theta(\lg n)$).
+
+### Derivazione composta · [[16 - Algoritmi paralleli.pdf#page=39|p. 39]]
+
+L'ultima slide («Derivazione composta») mostra un grafo computazionale senza testo, fuori contesto in questa lezione (richiama la lezione 14).
+
+*Approfondimenti nel wiki: [[multithreading-dinamico]], [[fibonacci-ricorsivo]], [[dag-di-calcolo]], [[lavoro-durata-parallelismo]], [[p-fib]], [[merge-sort-parallelo]], [[p-merge]], [[ricerca-binaria]], [[p-merge-sort]]*
+
+## Lezione 17 — Analisi ammortizzata
+
+*Fonte: 17 - Analisi ammortizzata.pdf (55 pagine di slide, con appendice dalla p. 45). La lezione è organizzata per concetto: la nozione, i tre metodi, ciascuno applicato agli stessi due esempi, poi gli splay tree.*
+
+> ⚠️ Notazione: le slide indicano con $T(n)$ il costo totale di una **sequenza** di $n$ operazioni e con $C$ una costante (usata anche per altro). Per non confondere con il $T(n)$ dei tempi di esecuzione (osservazione del docente), qui si scrive **$S(n)$** per il costo totale reale della sequenza di $n$ operazioni, **$c_i$** per il costo reale della $i$-esima operazione, **$\hat c_i$** per il costo ammortizzato e **$K$** per la costante.
+
+### Perché l'analisi ammortizzata · [[17 - Analisi ammortizzata.pdf#page=1|p. 1]], [[17 - Analisi ammortizzata.pdf#page=2|2]]
+
+Una singola operazione può essere molto costosa. Se **modifica lo stato** della struttura, lo stesso costo potrebbe **non ripetersi** alla prossima esecuzione. Si studia quindi il costo di un'**intera sequenza** di operazioni, non il caso peggiore di ogni operazione presa isolatamente. **Domanda guida:** qual è il massimo costo $S(n)$ di una sequenza di $n$ operazioni ammissibili?
+
+### Il costo di una sequenza · [[17 - Analisi ammortizzata.pdf#page=3|p. 3]]
+
+Esempio: 10 operazioni, massimo costo singolo 8; costo totale 22 (costi: 1, 1, 1, 8, 1, 1, 1, 6, 1, 1). Il costo medio è $22/10 = 2{,}2$. È **solo un esempio**: occorre dimostrare un limite valido **per ogni sequenza**.
+
+![[17-analisi-ammortizzata-p3-costo-sequenza.png]]
+*Dieci operazioni: due sono costose (8 e 6), le altre costano 1; media 2,2.*
+
+### Cosa garantisce · [[17 - Analisi ammortizzata.pdf#page=4|p. 4]]
+
+- **Caso medio:** media probabilistica su input o esecuzioni.
+- **Ammortizzata:** limite **deterministico** sulla somma dei costi della sequenza.
+
+Se il costo totale di ogni sequenza di $n$ operazioni è al più lineare, con $K$ costante indipendente da $n$:
+
+$$
+S(n) \le K \cdot n \quad\Longrightarrow\quad \frac{S(n)}{n} \le K \quad\Longrightarrow\quad O(1) \text{ per operazione} \tag{1}
+$$
+
+La garanzia riguarda la **sequenza**, non ciascuna singola operazione.
+
+### Tre metodi · [[17 - Analisi ammortizzata.pdf#page=5|p. 5]]
+
+- **Aggregazione:** guarda il costo totale di una sequenza di operazioni e poi lo media.
+- **Accantonamento:** ogni operazione paga una tariffa; il surplus è messo da parte a credito.
+- **Potenziale:** si introduce una funzione di potenziale che misura l'«energia» della struttura.
+
+**Attenzione:** cambiano gli strumenti della dimostrazione, **non i costi reali**.
+
+### Metodo dell'aggregazione · [[17 - Analisi ammortizzata.pdf#page=6|p. 6]]
+
+Si considera il costo totale della sequenza peggiore di $n$ operazioni:
+1. si fissano lo stato iniziale e le operazioni ammesse;
+2. si conta il costo complessivo, **senza sommare $n$ casi peggiori indipendenti**;
+3. si divide il limite superiore per $n$.
+
+Esempi: pila con Multi-Pop e contatore binario.
+
+### Pila con Multi-Pop: il modello di costo · [[17 - Analisi ammortizzata.pdf#page=7|p. 7]], [[17 - Analisi ammortizzata.pdf#page=8|8]]
+
+Pila inizialmente vuota; si contano inserimenti e rimozioni effettive. $s$ è il numero di elementi presenti; `MULTIPOP` rimuove al più $k$ elementi. Il costo fisso di ogni chiamata si può contabilizzare separatamente.
+
+| Operazione | Costo reale |
+|---|---|
+| `PUSH(x)` | 1 |
+| `POP()` su pila non vuota | 1 |
+| `MULTIPOP(k)` | $\min(k, s)$ |
+
+Esempio: 4 `PUSH`, poi due `MULTIPOP(3)`: 6 operazioni, **8 eventi elementari**. La seconda `MULTIPOP` non può rimuovere elementi già rimossi (ne resta uno solo).
+
+### Pila con Multi-Pop: il limite ingenuo e il conteggio degli eventi · [[17 - Analisi ammortizzata.pdf#page=9|p. 9]], [[17 - Analisi ammortizzata.pdf#page=10|10]]
+
+In $n$ operazioni una pila inizialmente vuota contiene al più $n$ elementi. Moltiplicando il massimo costo singolo per il numero di chiamate si ottiene $S(n) \le n \cdot n = O(n^2)$. Ma una `MULTIPOP` costosa rimuove molti elementi: **non può ripetere lo stesso costo senza nuovi inserimenti**.
+
+Si contano gli **eventi**: ogni elemento può essere estratto al massimo una volta per ogni volta che viene inserito. Con $p$ = inserimenti e $r$ = rimozioni effettive (la pila parte vuota):
+
+$$
+r \le p \le n, \qquad p + r \le 2p \le 2n \quad\Longrightarrow\quad \frac{S(n)}{n} \le 2 \;\Rightarrow\; O(1) \tag{2}
+$$
+
+Il limite è **stretto**: $n$ `PUSH` costano $n$. Il costo fisso per chiamata non cambia l'ordine di crescita.
+
+### Contatore binario · [[17 - Analisi ammortizzata.pdf#page=11|p. 11]], [[17 - Analisi ammortizzata.pdf#page=12|12]], [[17 - Analisi ammortizzata.pdf#page=13|13]]
+
+Contatore crescente su $k$ bit, modulo $2^k$; $A[0]$ è il bit meno significativo.
+
+```
+INCREMENT(A)
+1  i ← 0
+2  while i < k and A[i] = 1
+3      A[i] ← 0
+4      i ← i + 1
+5  if i < k
+6      A[i] ← 1
+```
+
+Modello di costo: **ogni inversione di bit costa 1** (il costo del controllo è dello stesso ordine). Esempio $7 + 1 = 8$: su 4 bit `0111` diventa `1000`, **4 inversioni**. Anche `1111 → 0000` costa 4: l'overflow non è l'unico caso costoso. Un incremento può invertire tutti i $k$ bit: il costo massimo di un incremento è **lineare in $k$**. *Si può ottenere un limite molto più stretto?*
+
+### Contatore binario: quante volte cambia ciascun bit · [[17 - Analisi ammortizzata.pdf#page=14|p. 14]], [[17 - Analisi ammortizzata.pdf#page=15|15]]
+
+Contatore a 4 bit, inizialmente `0000`: nella tabella delle slide le celle gialle sono i bit invertiti rispetto allo stato precedente; la colonna *Flip* è il costo della **singola operazione**, non quello cumulativo. Totale dopo 8 incrementi: **15**.
+
+Partendo da zero **ogni bit cambia con una frequenza diversa**:
+
+| Bit | Cambia ogni | Flip in 8 incrementi |
+|---|---|---|
+| $A[0]$ | 1 incremento | 8 |
+| $A[1]$ | 2 incrementi | 4 |
+| $A[2]$ | 4 incrementi | 2 |
+| $A[3]$ | 8 incrementi | 1 |
+
+Totale: **15 inversioni, non $8 \times 4 = 32$**.
+
+### Contatore binario: somma geometrica · [[17 - Analisi ammortizzata.pdf#page=16|p. 16]]
+
+Per il costo complessivo si sommano le inversioni di tutti i bit: il bit $A[j]$ cambia $\lfloor n/2^j \rfloor$ volte in $n$ incrementi, quindi
+
+$$
+S(n) = \sum_{j=0}^{k-1} \left\lfloor \frac{n}{2^j} \right\rfloor < n \sum_{j=0}^{\infty} \frac{1}{2^j} = 2n \tag{3}
+$$
+
+Ogni incremento cambia almeno il bit meno significativo, perciò $S(n) \ge n$. Quindi $n \le S(n) < 2n$: **$O(1)$ ammortizzato** per incremento.
+
+### Metodo dell'accantonamento · [[17 - Analisi ammortizzata.pdf#page=17|p. 17]]
+
+Con l'aggregazione abbiamo contato direttamente i costi; ora **si fa pagare in anticipo** gli eventi futuri:
+- a ogni operazione si assegna una **tariffa ammortizzata**, che può differire dal costo reale;
+- se si paga di più si accumula **credito**; se si paga di meno si usa il credito già accumulato;
+- **il credito non deve mai essere negativo**.
+
+In questo modo le tariffe totali coprono sempre i costi reali.
+
+### Accantonamento: pila con Multi-Pop · [[17 - Analisi ammortizzata.pdf#page=18|p. 18]], [[17 - Analisi ammortizzata.pdf#page=19|19]], [[17 - Analisi ammortizzata.pdf#page=20|20]]
+
+| Operazione | Costo reale | Tariffa |
+|---|---|---|
+| `PUSH` | 1 | **2** |
+| `POP` (non vuota) | 1 | **0** |
+| `MULTIPOP` | $\min(k, s)$ | **0** |
+
+Ogni `PUSH` paga due monete: una per l'inserimento, una per la futura rimozione. **Invariante:** ogni elemento presente nella pila conserva esattamente una moneta; una rimozione usa la moneta dell'elemento rimosso.
+
+Esempio: `PUSH A`, `PUSH B`, `PUSH C`, `MULTIPOP(3)`: tariffe totali $2+2+2+0 = 6$, costi reali $1+1+1+3 = 6$, credito finale 0; il credito non diventa mai negativo. Risultato: ogni `PUSH` paga 2, ogni rimozione paga 0 (tariffa, non costo reale); le monete già depositate pagano ogni rimozione, quindi $S(n) \le 2n$.
+
+### Accantonamento: contatore binario · [[17 - Analisi ammortizzata.pdf#page=21|p. 21]]
+
+In ogni istante **ogni bit pari a uno ha una moneta associata**.
+
+| Evento | Costo reale | Tariffa |
+|---|---|---|
+| Set ($0 \to 1$) | 1 | 2 |
+| Reset ($1 \to 0$) | 1 | 0 |
+
+`0111 → 1000`: tre reset pagati con le monete, un set che costa 2 di tariffa. Ogni incremento imposta **al più un bit a 1**: la tariffa è quindi **al più 2**, anche in caso di overflow.
+
+### Metodo del potenziale · [[17 - Analisi ammortizzata.pdf#page=22|p. 22]], [[17 - Analisi ammortizzata.pdf#page=23|23]]
+
+Si pensa al credito complessivo come a una **funzione dello stato**, senza memorizzare monete. Il **potenziale** $\Phi$ assegna un valore allo stato della struttura; $D_i$ è lo stato **dopo** l'operazione $i$. Se il potenziale cresce si paga di più; se diminuisce si consuma il credito accumulato. **Non è una quantità misurata durante l'esecuzione: serve alla dimostrazione.** Il **costo ammortizzato** è
+
+$$
+\hat c_i = c_i + \Phi(D_i) - \Phi(D_{i-1}) \tag{4}
+$$
+
+Per la pila si sceglie $\Phi(D)$ = numero di elementi: cresce con i `PUSH` e diminuisce con le `MULTIPOP`; è un valore dello stato, non un costo aggiuntivo reale.
+
+### Potenziale: perché funziona · [[17 - Analisi ammortizzata.pdf#page=24|p. 24]], [[17 - Analisi ammortizzata.pdf#page=25|25]]
+
+Sommando i costi ammortizzati di tre operazioni consecutive ($\hat c_1 = c_1 + \Phi(D_1) - \Phi(D_0)$, $\hat c_2 = c_2 + \Phi(D_2) - \Phi(D_1)$, $\hat c_3 = c_3 + \Phi(D_3) - \Phi(D_2)$) i potenziali intermedi si cancellano: uno entra con $+$ e uno con $-$. In generale:
+
+$$
+\sum_{i=1}^{n} \hat c_i = \sum_{i=1}^{n} c_i + \Phi(D_n) - \Phi(D_0) \tag{5}
+$$
+
+Perché le tariffe coprano i costi reali, il potenziale finale **non deve essere inferiore** a quello iniziale, $\Phi(D_n) \ge \Phi(D_0)$. Scelta semplice: iniziare con potenziale zero e mantenerlo non negativo dopo ogni operazione. Se lo stato iniziale ha potenziale positivo, va aggiunto al limite.
+
+### Potenziale: pila con Multi-Pop · [[17 - Analisi ammortizzata.pdf#page=26|p. 26]]
+
+Con $\Phi$ = numero di elementi nella pila:
+
+| Operazione | Costo reale | $\Delta\Phi$ | Costo ammortizzato |
+|---|---|---|---|
+| `PUSH` | 1 | $+1$ | 2 |
+| `POP` (non vuota) | 1 | $-1$ | 0 |
+| `MULTIPOP` di $m$ elementi | $m$ | $-m$ | 0 |
+
+Sono le stesse tariffe dell'accantonamento; costo totale $O(n)$.
+
+### Potenziale: contatore binario · [[17 - Analisi ammortizzata.pdf#page=27|p. 27]]
+
+Con $\Phi$ = numero di bit a 1, ogni reset riduce il potenziale di 1.
+
+| Incremento | Costo reale | $\Delta\Phi$ | Costo ammortizzato |
+|---|---|---|---|
+| `0111 → 1000` | 4 | $1 - 3 = -2$ | 2 |
+| `1111 → 0000` | 4 | $0 - 4 = -4$ | 0 |
+
+In generale, con $t$ bit resettati e $s$ bit impostati ($s$ vale 0 oppure 1): $c = t + s$ e $\Delta\Phi = s - t$, quindi $\hat c = (t + s) + (s - t) = 2s \le 2$. Il costo dei reset **si cancella**; il costo ammortizzato è costante.
+
+### Recap: tre strumenti, stesso risultato · [[17 - Analisi ammortizzata.pdf#page=28|p. 28]]
+
+| Metodo | Come si dimostra il limite |
+|---|---|
+| Aggregazione | Contiamo direttamente il costo totale |
+| Accantonamento | Scegliamo tariffe e dimostriamo che il credito non è mai negativo |
+| Potenziale | Misuriamo lo stato e sfruttiamo la variazione di potenziale |
+
+Tutti e tre hanno dato lo stesso limite: **$O(1)$ ammortizzato** per pila e contatore. Ora si applica il potenziale a una struttura più complessa.
+
+### Alberi auto-aggiustanti (splay tree) · [[17 - Analisi ammortizzata.pdf#page=29|p. 29]], [[17 - Analisi ammortizzata.pdf#page=30|30]]
+
+Gli **splay tree** sono alberi binari di ricerca che **non impongono ulteriori vincoli** sulla disposizione degli elementi. Ogni volta che si accede a un elemento l'albero viene riaggiustato in modo che quell'elemento sia **posto nella radice**. Una singola ricerca può costare $\Theta(n)$, ma gli accessi successivi possono beneficiare della riorganizzazione. Non si mantengono altezze o colori: si dimostrerà $O(\log n)$ **ammortizzato**, non nel caso peggiore di ogni operazione.
+
+L'operazione **splay** su un nodo $x$ esegue una serie di rotazioni che portano $x$ nella radice. Sia $y$ il padre di $x$ e $z$ il nonno (se esiste):
+- **Caso I (zig):** $x$ è figlio della radice → una rotazione;
+- **Caso II (zig-zig):** $x$ e $y$ sono entrambi figli sinistri oppure entrambi destri;
+- **Caso III (zig-zag):** $x$ e $y$ sono figli in direzioni opposte.
+
+Si ripete finché $x$ è la radice; i casi speculari sono simmetrici.
+
+### Splay: i tre casi · [[17 - Analisi ammortizzata.pdf#page=31|p. 31]], [[17 - Analisi ammortizzata.pdf#page=32|32]], [[17 - Analisi ammortizzata.pdf#page=33|33]]
+
+- **Caso I — zig.** $x$ è figlio della radice: rotazione sul padre. La rotazione sinistra su $y$ porta $x$ al suo posto; l'ordine $\alpha < y < \beta < x < \gamma$ non cambia.
+- **Caso II — zig-zig.** $x$ e $y$ sono entrambi figli sinistri: rotazione sul nonno, poi sul padre originario (prima `Right-Rotate(z)`, poi `Right-Rotate(y)`). Ordine delle chiavi invariato; il caso destro è speculare.
+- **Caso III — zig-zag.** $x$ e $y$ sono figli in direzioni opposte: rotazione sul padre, poi sul nonno. Con $x$ figlio sinistro di $y$ e $y$ figlio destro di $z$: `Right-Rotate(y)`, poi `Left-Rotate(z)`.
+
+![[17-analisi-ammortizzata-p31-zig.png]]
+*Splay, caso I (zig): la rotazione sinistra su $y$ porta $x$ al suo posto.*
+
+### Splay tree: ricerca, inserimento, eliminazione · [[17 - Analisi ammortizzata.pdf#page=34|p. 34]], [[17 - Analisi ammortizzata.pdf#page=35|35]], [[17 - Analisi ammortizzata.pdf#page=36|36]]
+
+- **Ricerca.** Dopo aver cercato una chiave si esegue lo splay sul nodo che la contiene. Se la chiave manca, si porta in radice l'**ultimo nodo non NIL visitato** (non necessariamente una foglia). Se l'albero è vuoto non si esegue alcuno splay.
+- **Inserimento.** `INSERT(T, z)`: `TREE-INSERT(T, z)`, poi `SPLAY(T, z)`. La visita BST trova il punto di inserimento; le rotazioni mantengono l'ordine delle chiavi.
+- **Eliminazione.** Si porta il nodo da eliminare alla radice con `SPLAY`; lo si rimuove e si ricongiungono i sottoalberi: (1) si separano sinistra e destra; (2) si porta in radice il **massimo della sinistra**; (3) si collega il sottoalbero destro come figlio destro del massimo. Se la sinistra è vuota si restituisce la destra; se la chiave è assente si fa lo splay dell'ultimo nodo visitato.
+
+### Splay: perché il potenziale, e come si misura · [[17 - Analisi ammortizzata.pdf#page=37|p. 37]], [[17 - Analisi ammortizzata.pdf#page=38|38]]
+
+Una singola operazione può essere costosa perché il nodo è molto lontano dalla radice. Ma le rotazioni modificano la forma dell'albero, e la nuova configurazione può favorire gli accessi successivi: il potenziale tiene conto del **cambiamento strutturale**, oltre al costo reale.
+
+- $d(x)$ = numero di nodi del sottoalbero radicato in $x$, **incluso $x$**;
+- rango $r(x) = \log_2 d(x)$;
+- potenziale $\Phi = \sum_x r(x)$ (somma dei ranghi di tutti i nodi).
+
+Una foglia ha dimensione 1, quindi rango zero. Il potenziale è non negativo e vale zero per un albero vuoto o con un solo nodo.
+
+### Splay: esempi di potenziale e di costo ammortizzato · [[17 - Analisi ammortizzata.pdf#page=39|p. 39]], [[17 - Analisi ammortizzata.pdf#page=40|40]]
+
+La catena $1 \to 2 \to 3 \to 4$ ha $d = 4, 3, 2, 1$ e potenziale $\log_2 24 \approx 4{,}58$; l'albero più bilanciato con radice 3 (figli 2 e 4, e 1 figlio di 2) ha $d = 4, 2, 1, 1$ e potenziale $\log_2 8 = 3$: **la forma influenza il potenziale**.
+
+Esempio di costo: catena di 5 nodi, $\textsc{Splay}(5)$ con 4 rotazioni:
+
+| Rotazioni | Potenziale prima | Potenziale dopo | Variazione |
+|---|---|---|---|
+| 4 | 6,907 | 5,322 | $-1{,}585$ |
+
+$$
+\hat c = 4 + (5{,}322 - 6{,}907) \approx 2{,}415 \tag{6}
+$$
+
+![[17-analisi-ammortizzata-p40-esempio-splay-5.png]]
+*Catena di 5 nodi prima e dopo $\textsc{Splay}(5)$: potenziale 6,907 → 5,322.*
+
+### Splay: il lemma di accesso · [[17 - Analisi ammortizzata.pdf#page=41|p. 41]], [[17 - Analisi ammortizzata.pdf#page=42|42]]
+
+Il costo ammortizzato di un passo è limitato dall'aumento del rango $\Delta r$ del nodo $x$ che sale verso la radice:
+
+| Passo | Rotazioni | Limite ammortizzato |
+|---|---|---|
+| Zig | 1 | $1 + 3\,\Delta r$ |
+| Zig-zig | 2 | $3\,\Delta r$ |
+| Zig-zag | 2 | $3\,\Delta r$ |
+
+I tre limiti si dimostrano analizzando i ranghi prima e dopo le rotazioni (appendice).
+
+**Da dove viene il logaritmo.** A ogni passo $x$ sale e il suo sottoalbero cresce; lo zig singolo può avvenire solo alla fine. Sommando i limiti i ranghi intermedi si cancellano (somma telescopica); il rango iniziale è non negativo:
+
+$$
+\hat c_{\text{splay}} \le 1 + 3(\log_2 n - r_0(x)) \quad\Longrightarrow\quad \hat c_{\text{splay}} = O(\log n) \tag{7}
+$$
+
+### Cosa garantisce lo splay tree, e confronto · [[17 - Analisi ammortizzata.pdf#page=43|p. 43]], [[17 - Analisi ammortizzata.pdf#page=44|44]]
+
+Ricerca, inserimento e rimozione si riconducono a un **numero costante di splay** e alle corrispondenti visite dell'albero. In una sequenza di $m$ operazioni, $n$ è il massimo numero di nodi presenti (partendo da albero vuoto). Una singola operazione può costare $\Theta(n)$: **il vincolo è sul costo totale della sequenza**.
+
+| Caratteristica | BST | AVL | Rosso-neri | Splay |
+|---|---|---|---|---|
+| Vincolo di bilanciamento | No | Sì | Sì | No |
+| Metadati di bilanciamento | No | Altezza / BF | Colore | No |
+| Ricerca: caso peggiore | $O(n)$ | $O(\log n)$ | $O(\log n)$ | $O(n)$ |
+| Costo ammortizzato per op. | $O(n)$ | $O(\log n)$ | $O(\log n)$ | $O(\log n)$ |
+| Si adatta agli accessi | No | No | No | Sì |
+
+### Appendice: contatore con stato iniziale arbitrario · [[17 - Analisi ammortizzata.pdf#page=45|p. 45]]–[[17 - Analisi ammortizzata.pdf#page=47|47]]
+
+L'appendice approfondisce: il contatore con stato iniziale arbitrario, la dimostrazione formale del lemma di accesso (zig, zig-zig, zig-zag) e l'estensione del risultato a ricerca, inserimento ed eliminazione.
+
+Se all'inizio ci sono $b_0$ bit pari a 1 e alla fine $b_n$: se $n$ è piccolo il costo iniziale può pesare (un incremento da `11…1` costa $k$). Con il potenziale, $S(n) = \sum \hat c_i - b_n + b_0 \le 2n + b_0 \le 2n + k$: se $k = O(n)$ il costo totale è $O(n)$ **indipendentemente dal valore iniziale**.
+
+### Appendice: lemma dei sottoalberi disgiunti · [[17 - Analisi ammortizzata.pdf#page=48|p. 48]]
+
+Due sottoalberi disgiunti, di dimensioni positive $a$ e $b$, contenuti in un insieme di $m$ nodi, soddisfano
+
+$$
+\log_2 a + \log_2 b \le 2\log_2 m - 2 \tag{8}
+$$
+
+(perché $ab \le \left(\frac{a+b}{2}\right)^2 \le \frac{m^2}{4}$). Permette di compensare **entrambe le rotazioni** di un passo doppio.
+
+### Appendice: dimostrazione del passo zig · [[17 - Analisi ammortizzata.pdf#page=49|p. 49]]
+
+Solo $x$ e $y$ cambiano rango; il nuovo sottoalbero di $x$ coincide con il vecchio sottoalbero di $y$, quindi $r'(x) = r(y)$. Dopo la rotazione $y$ è figlio di $x$: $r'(y) \le r'(x)$. Perciò $\Delta\Phi = r'(y) - r(x) \le \Delta r$ e $\hat c = 1 + \Delta\Phi \le 1 + 3\,\Delta r$. Lo zig costa una rotazione e può comparire solo alla fine.
+
+### Appendice: dimostrazione del passo zig-zig · [[17 - Analisi ammortizzata.pdf#page=50|p. 50]], [[17 - Analisi ammortizzata.pdf#page=51|51]]
+
+Solo $x$, $y$, $z$ cambiano rango. Il nuovo sottoalbero di $x$ ha gli stessi nodi del vecchio sottoalbero di $z$: $r'(x) = r(z)$, i due termini si cancellano.
+
+$$
+\begin{aligned}
+\Delta\Phi &= r'(y) + r'(z) - r(x) - r(y) \\
+&\le r'(x) + r'(z) - 2r(x) && r'(y) \le r'(x),\ r(y) \ge r(x)
+\end{aligned}
+$$
+
+I sottoalberi blu e arancio della figura (il vecchio sottoalbero di $x$ e il nuovo di $z$) sono disgiunti e contenuti nel nuovo sottoalbero di $x$: per il lemma $r(x) + r'(z) \le 2r'(x) - 2$. Quindi $\Delta\Phi \le 3\,\Delta r - 2$ e $\hat c = 2 + \Delta\Phi \le 3\,\Delta r$.
+
+### Appendice: dimostrazione del passo zig-zag · [[17 - Analisi ammortizzata.pdf#page=52|p. 52]], [[17 - Analisi ammortizzata.pdf#page=53|53]]
+
+Dopo la doppia rotazione $y$ e $z$ sono figli di $x$; anche qui $r'(x) = r(z)$. I nuovi sottoalberi di $y$ e $z$ sono disgiunti e contenuti nel nuovo sottoalbero di $x$:
+
+$$
+\begin{aligned}
+\Delta\Phi &= r'(y) + r'(z) - r(x) - r(y) \le r'(y) + r'(z) - 2r(x) \\
+r'(y) + r'(z) &\le 2r'(x) - 2 && \text{lemma} \\
+\Delta\Phi &\le 2\,\Delta r - 2, \qquad \hat c = 2 + \Delta\Phi \le 2\,\Delta r \le 3\,\Delta r
+\end{aligned}
+$$
+
+### Appendice: somma dei passi · [[17 - Analisi ammortizzata.pdf#page=54|p. 54]]
+
+Per ogni passo doppio il limite è tre volte l'incremento di rango; lo zig finale aggiunge al massimo 1. La somma è telescopica: sopravvivono solo il rango finale e quello iniziale:
+
+$$
+\sum_{i=1}^{k} \hat c_i \le 1 + 3\sum_{i=1}^{k}\bigl[r_i(x) - r_{i-1}(x)\bigr] = 1 + 3\bigl[r_k(x) - r_0(x)\bigr], \qquad r_k(x) = \log_2 n \;\Rightarrow\; O(\log n) \tag{9}
+$$
+
+### Appendice: SEARCH, INSERT, DELETE · [[17 - Analisi ammortizzata.pdf#page=55|p. 55]]
+
+- **SEARCH:** le visite del cammino e le rotazioni dello splay sono proporzionali.
+- **INSERT:** l'aumento di potenziale dovuto alla nuova foglia è al più $\log_2 n$; le dimensioni $s$ dei sottoalberi degli antenati sono distinte.
+- **DELETE:** lo splay iniziale e lo splay del massimo a sinistra hanno costo ammortizzato logaritmico; la separazione non aumenta il potenziale; il join aumenta solo il rango della nuova radice.
+- Per contare anche le visite si scala il potenziale di una costante. **Stato iniziale arbitrario:** si aggiunge il potenziale iniziale (scalato) al limite totale.
+
+*Approfondimenti nel wiki: [[analisi-ammortizzata]], [[metodo-dell-aggregazione]], [[metodo-dell-accantonamento]], [[metodo-del-potenziale]], [[analisi-ammortizzata-degli-splay-tree]], [[pila-con-multipop]], [[contatore-binario]]*

@@ -167,6 +167,28 @@
 - [[backtracking]] — Backtracking
 - [[generazione-di-permutazioni]] — Generazione di tutte le permutazioni
 
+**Lezione 16 — Algoritmi paralleli**
+- [[lezione-16-algoritmi-paralleli]] — Introduzione e riepilogo
+- [[multithreading-dinamico]] — Multithreading dinamico
+- [[fibonacci-ricorsivo]] — Fibonacci ricorsivo
+- [[dag-di-calcolo]] — DAG di calcolo
+- [[lavoro-durata-parallelismo]] — Lavoro, durata e parallelismo
+- [[p-fib]] — P-FIB
+- [[merge-sort-parallelo]] — Merge-Sort′
+- [[p-merge]] — P-Merge
+- [[ricerca-binaria]] — Ricerca binaria
+- [[p-merge-sort]] — P-Merge-Sort
+
+**Lezione 17 — Analisi ammortizzata**
+- [[lezione-17-analisi-ammortizzata]] — Introduzione e riepilogo
+- [[analisi-ammortizzata]] — Analisi ammortizzata
+- [[metodo-dell-aggregazione]] — Metodo dell'aggregazione
+- [[pila-con-multipop]] — Pila con MULTIPOP
+- [[contatore-binario]] — Contatore binario
+- [[metodo-dell-accantonamento]] — Metodo dell'accantonamento
+- [[metodo-del-potenziale]] — Metodo del potenziale
+- [[analisi-ammortizzata-degli-splay-tree]] — Analisi ammortizzata degli splay tree
+
 ## Esame
 _nessun materiale ancora — lancia `prepara esame`_
 
@@ -184,9 +206,12 @@ Codice di verifica in `output/codice/`:
 - [[stringhe_e_logaritmi.py]] — findmatch, potenza veloce, logaritmi, split della ricerca binaria (L05)
 - [[divide_et_impera.py]] — merge, merge sort, ricorrenze di L06, partition, quicksort (anche randomizzato), Hanoi, Nuts and Bolts (L06–L07)
 - [[grafi_e_alberi.py]] — liste di adiacenza, archi degli alberi, altezze, operazioni sui BST sugli alberi delle slide (L08–L09)
+- [[algoritmi_paralleli.py]] — lavoro, durata e parallelismo di P-FIB, Merge-Sort′, P-Merge e P-Merge-Sort; scheduler goloso (L16)
+- [[analisi_ammortizzata.py]] — pila con MULTIPOP, contatore binario, potenziale e lemma di accesso degli splay tree (L17)
 
 Navigazione a libro: [[libro.py]] legge [[lezioni]] e scrive in fondo a ogni pagina la barra precedente · indice · successiva.
 _Aggiornato: 2026-10-01 — ingest 06-Merge Sort.pdf e 07-Quicksort.pdf_
 _Aggiornato: 2026-10-10 — versione aggiornata delle slide 06-Merge Sort (1).pdf_
 _Aggiornato: 2026-10-28 — ingest 08 e 09; indice delle lezioni come libro_
 _Aggiornato: 2026-11-26 — ingest lezioni 10–15, corso-completo e sito di studio_
+_Aggiornato: 2026-12-03 — ingest lezioni 16 e 17 (9 nuove animazioni, 2 script di verifica)_
