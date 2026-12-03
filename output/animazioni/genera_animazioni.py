@@ -2906,7 +2906,7 @@ def p_fib():
         s += t(560, 272, f"parallelismo T₁/T∞ = {T1}/{Tinf} = {T1 / Tinf:.3f}", 14, TESTO)
         s += t(560, 294, f"tempo trascorso (P = 2): {t_corr}", 14, ROSSO, bold=True)
         s += an.pseudocodice(PSEUDO_PFIB, set(), 560, 335, 280, 19)
-        s += t(20, 430, nota, 12, TESTO)
+        s += t(20, 408, nota, 12, TESTO)
         return s
 
     an.frame(scena(0, set(), [], [i for i in range(n) if sum(1 for a, b in archi if b == i) == 0], "ogni cerchio è uno strand; archi = dipendenze"),
@@ -3282,7 +3282,8 @@ def splay_ammortizzato():
     def scena(nota, righe):
         et = {n: f"d={dim(n)}" for n in tutti(T.root)}
         s = _disegna_albero(T.root, x0=20, y0=80, w=470, dy=62, col={x: EVID}, etich=et, r=16)
-        s += t(20, 400, f"Φ = Σ log₂ d(x) = {phi():.3f}      rotazioni c = {rot[0]}", 15, VIOLA, bold=True)
+        s += t(20, 400, f"Φ = Σ log₂ d(x) = {phi():.3f}", 15, VIOLA, bold=True)
+        s += t(360, 400, f"rotazioni c = {rot[0]}", 15, VIOLA, bold=True)
         s += t(20, 424, f"ĉ = c + Φ − Φ₀ = {rot[0]} + ({phi():.3f} − {phi0:.3f}) = {rot[0] + phi() - phi0:.3f}", 15, VERDE, bold=True)
         s += an.pseudocodice(PSEUDO, righe, 540, 100, 330, 21)
         s += t(540, 190, nota, 12, TESTO)
