@@ -3303,6 +3303,41 @@ def splay_ammortizzato():
     an.salva("animazione-splay-ammortizzato.svg")
 
 
+
+def operazioni_a_indirizzamento_diretto():
+    """Esegue ricerca, inserimento e rimozione nella tabella delle slide."""
+    anim = Animazione("Operazioni a indirizzamento diretto", H=275)
+    tabella = [None] * 10
+    for chiave in (2, 3, 5, 8):
+        tabella[chiave] = f"x{chiave}"
+
+    def fotogramma(chiave, riga, didascalia):
+        righe = [
+            (1, "return T[k]"),
+            (2, "T[key[x]] ← x"),
+            (3, "T[key[x]] ← NIL"),
+        ]
+        elementi = [anim.pseudocodice(righe, {riga}, 25, 58)]
+        for indice, record in enumerate(tabella):
+            x = 25 + indice * 71
+            colore = EVID if indice == chiave else "#ffffff"
+            elementi.append(rect(x, 165, 64, 40, fill=colore))
+            elementi.append(t(x + 32, 155, indice, anchor="middle"))
+            elementi.append(t(x + 32, 190, record or "NIL", anchor="middle"))
+        anim.frame("".join(elementi), didascalia)
+
+    fotogramma(None, 0, "Tabella iniziale con chiavi 2, 3, 5 e 8.")
+    trovato = tabella[5]
+    fotogramma(5, 1, f"SEARCH(5) restituisce {trovato}.")
+    tabella[4] = "x4"
+    fotogramma(4, 2, f"INSERT(x4) scrive {tabella[4]} nella cella 4.")
+    tabella[5] = None
+    fotogramma(5, 3, "DELETE(x5) libera la cella 5.")
+    trovato = tabella[5]
+    fotogramma(5, 1, f"SEARCH(5) restituisce {trovato or 'NIL'}.")
+    anim.salva("animazione-operazioni-a-indirizzamento-diretto.svg")
+
+
 if __name__ == "__main__":
     backtracking_anim()
     generazione_di_permutazioni_anim()
@@ -3361,3 +3396,4 @@ if __name__ == "__main__":
     pila_multipop()
     contatore_binario()
     splay_ammortizzato()
+    operazioni_a_indirizzamento_diretto()

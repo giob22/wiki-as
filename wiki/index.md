@@ -189,6 +189,13 @@
 - [[metodo-del-potenziale]] — Metodo del potenziale
 - [[analisi-ammortizzata-degli-splay-tree]] — Analisi ammortizzata degli splay tree
 
+**Lezione 18 — Implementazione dei dizionari**
+- [[lezione-18-dizionari]] — Introduzione e riepilogo
+- [[dizionario]] — Dizionario
+- [[dizionari-con-array-e-liste]] — Dizionari con array e liste
+- [[tabella-a-indirizzamento-diretto]] — Tabella a indirizzamento diretto
+- [[operazioni-a-indirizzamento-diretto]] — Operazioni a indirizzamento diretto
+
 ## Esame
 _nessun materiale ancora — lancia `prepara esame`_
 
@@ -215,3 +222,5 @@ _Aggiornato: 2026-10-10 — versione aggiornata delle slide 06-Merge Sort (1).pd
 _Aggiornato: 2026-10-28 — ingest 08 e 09; indice delle lezioni come libro_
 _Aggiornato: 2026-11-26 — ingest lezioni 10–15, corso-completo e sito di studio_
 _Aggiornato: 2026-12-03 — ingest lezioni 16 e 17 (9 nuove animazioni, 2 script di verifica)_
+
+_Aggiornato: 2026-12-09 — ingest lezione 18_

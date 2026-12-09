@@ -158,3 +158,8 @@ Filtra ultimi 10: `grep "^## " wiki/log.md | tail -10`
 - notazione: per il costo di una *sequenza* di operazioni si usa $S(n)$ (non $T(n)$ delle slide), $\hat c$ costo ammortizzato, $K$ costante (⚠️ in [[analisi-ammortizzata]])
 - 9 nuove animazioni SVG in [[genera_animazioni.py]]; codice di verifica [[algoritmi_paralleli.py]] e [[analisi_ammortizzata.py]]
 - refusi/note: righe di FIB scombinate (p. 10), apice mancante in Merge-Sort′ (p. 29), $\Omega(\lg^2 n)$ di P-Merge solo asserito (❓), slide p. 39 fuori contesto; DELETE di splay (L17) diverso da quello della L12
+
+## [2026-12-09] ingest | Implementazione dei dizionari (18 - Dizionari.pdf) | pagine coperte: 1–15
+- fonte [[lezione-18-dizionari]], confronto delle implementazioni, indirizzamento diretto e animazione delle tre operazioni
+- figure delle pp. 4, 5, 10 e testo delle slide 6–9, incluse le ipotesi delle tabelle di costo
+- ⚠️ corretti i casi limite di predecessore e successore invertiti nella slide 7

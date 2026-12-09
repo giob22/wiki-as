@@ -176,3 +176,10 @@ Il wiki si legge come un libro: ogni lezione si apre con la sua pagina di introd
 6. [[metodo-dell-accantonamento|Metodo dell'accantonamento (o dei crediti)]]
 7. [[metodo-del-potenziale|Metodo del potenziale]]
 8. [[analisi-ammortizzata-degli-splay-tree|Analisi ammortizzata degli splay tree]]
+
+## Lezione 18 — Implementazione dei dizionari
+1. [[lezione-18-dizionari|Introduzione e riepilogo]]
+2. [[dizionario|Dizionario]]
+3. [[dizionari-con-array-e-liste|Dizionari con array e liste]]
+4. [[tabella-a-indirizzamento-diretto|Tabella a indirizzamento diretto]]
+5. [[operazioni-a-indirizzamento-diretto|Operazioni a indirizzamento diretto]]

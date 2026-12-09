@@ -26,6 +26,7 @@ Testo unico di studio del corso (LM Ingegneria Informatica, UNINA, Prof. Stefano
 | 15 | [[#Lezione 15 — Backtracking\|Backtracking]] | 15 - Backtracking.pdf |
 | 16 | [[#Lezione 16 — Algoritmi paralleli\|Algoritmi paralleli]] | 16 - Algoritmi paralleli.pdf |
 | 17 | [[#Lezione 17 — Analisi ammortizzata\|Analisi ammortizzata]] | 17 - Analisi ammortizzata.pdf |
+| 18 | [[#Lezione 18 — Implementazione dei dizionari\|Implementazione dei dizionari]] | 18 - Dizionari.pdf |
 
 ## Lezione 0 — Presentazione del corso e convenzioni per lo pseudocodice
 
@@ -4924,3 +4925,103 @@ $$
 - Per contare anche le visite si scala il potenziale di una costante. **Stato iniziale arbitrario:** si aggiunge il potenziale iniziale (scalato) al limite totale.
 
 *Approfondimenti nel wiki: [[analisi-ammortizzata]], [[metodo-dell-aggregazione]], [[metodo-dell-accantonamento]], [[metodo-del-potenziale]], [[analisi-ammortizzata-degli-splay-tree]], [[pila-con-multipop]], [[contatore-binario]]*
+
+## Lezione 18 — Implementazione dei dizionari
+
+*Fonte: 18 - Dizionari.pdf, 15 pagine (Prof. Stefano Marrone, a.a. 26/27).*
+
+### Dagli array ai dizionari · [[18 - Dizionari.pdf#page=1|p. 1]], [[18 - Dizionari.pdf#page=2|p. 2]], [[18 - Dizionari.pdf#page=3|p. 3]]
+
+Un array permette di accedere a una cella conoscendo la base e l'offset. L'indice può essere indipendente dal significato del contenuto. Nell'archivio delle età, le celle 0, 1, 2 contengono rispettivamente 27, 22, 28. `ARRAY[1]` restituisce 22.
+
+Un dizionario associa a ciascuna chiave presente un elemento o un valore. Le chiavi sono distinte e consentono di cercare il record senza conoscerne la posizione.
+
+| Matricola | Nome |
+|---|---|
+| 1042 | Anna |
+| 2317 | Luca |
+| 5080 | Sara |
+
+`SEARCH(2317)` trova il record di Luca.
+
+### Chiavi, valori e record · [[18 - Dizionari.pdf#page=4|p. 4]], [[18 - Dizionari.pdf#page=5|p. 5]]
+
+![[18-dizionari-p4-chiavi-e-valori.png]]
+
+*I delimitatori racchiudono il dizionario. I due punti separano chiave e valore, la virgola separa le coppie. Lo schema in basso mostra quattro associazioni chiave-valore.*
+
+![[18-dizionari-p5-insieme-e-record.png]]
+
+*L'insieme $S$ contiene i record $s$. Data la chiave $k$, il riferimento $x$ individua il record con $key[x]=k$.*
+
+### Operazioni sugli insiemi dinamici · [[18 - Dizionari.pdf#page=6|p. 6]], [[18 - Dizionari.pdf#page=7|p. 7]]
+
+| Operazione | Risultato o effetto |
+|---|---|
+| `SEARCH(S, k)` | Restituisce un riferimento $x$ con $key[x]=k$, o NIL se la chiave manca. |
+| `INSERT(S, x)` | Aggiunge l'elemento $x$ a $S$. |
+| `DELETE(S, x)` | Rimuove l'elemento dato il suo riferimento $x$. |
+| `MIN(S)`, `MAX(S)` | In un insieme non vuoto di chiavi totalmente ordinate, restituiscono l'elemento di chiave minima o massima. |
+| `PREDECESSOR(S, x)` | Restituisce l'elemento con la maggiore chiave strettamente minore di $key[x]$, o NIL se $x$ è il minimo. |
+| `SUCCESSOR(S, x)` | Restituisce l'elemento con la minore chiave strettamente maggiore di $key[x]$, o NIL se $x$ è il massimo. |
+
+La rappresentazione cambia i costi: una scelta favorevole a un'operazione può penalizzarne un'altra.
+
+⚠️ Nella slide 7 i due estremi sono scambiati nella condizione per restituire NIL.
+
+### Set basati su array non ordinati e ordinati · [[18 - Dizionari.pdf#page=8|p. 8]], [[18 - Dizionari.pdf#page=9|p. 9]]
+
+| Operazione | Array non ordinato | Array ordinato |
+|---|---|---|
+| SEARCH | Scansione sequenziale, $O(n)$ | Ricerca binaria, $O(\lg n)$ |
+| INSERT | Scrivi nel primo slot libero noto, $O(1)$ | Trova la posizione e sposta il suffisso, $O(n)$ |
+| DELETE | Copia l'ultimo elemento nello slot da liberare, $O(1)$ | Sposta il suffisso per chiudere il vuoto, $O(n)$ |
+| MIN, MAX | Scansione, $O(n)$ | Prima o ultima cella, $O(1)$ |
+| SUCCESSOR, PREDECESSOR | Scansione, $O(n)$ | Indice adiacente o NIL all'estremo, $O(1)$ |
+
+Qui $n$ è il numero di record. Nell'array non ordinato si conoscono lo slot libero per INSERT e la posizione di $x$ per DELETE. Con crescita geometrica INSERT in coda costa $O(1)$ ammortizzato. L'eventuale controllo dei duplicati è escluso. Nell'array ordinato la posizione di $x$ è già nota per DELETE, SUCCESSOR e PREDECESSOR.
+
+### Liste concatenate e dizionari · [[18 - Dizionari.pdf#page=10|p. 10]], [[18 - Dizionari.pdf#page=11|p. 11]]
+
+![[18-dizionari-p10-lista-concatenata.png]]
+
+*Ogni nodo punta al record e al nodo successivo.*
+
+Una lista concatenata contiene nodi con i campi `entry` (riferimento al record) e `next` (nodo successivo). Nella figura `first` punta al nodo di Peter (404-455-8954), seguito da John (770-786-9899) e da altri nodi. SEARCH per chiave scandisce la lista in $O(n)$. Nella lista doppiamente concatenata DELETE costa $O(1)$ se è noto il riferimento al nodo.
+
+La lista cresce senza capacità prefissata e senza richiedere un blocco contiguo di memoria. Occupa spazio per uno o due puntatori per nodo e conserva i costi di navigazione della lista.
+
+### Array come rappresentazione del dizionario · [[18 - Dizionari.pdf#page=12|p. 12]]
+
+Un array può contenere record $(\text{chiave},\text{valore})$ oppure riferimenti ai record. Nelle celle 0, 1, 2 dell'esempio si trovano rispettivamente (2317, Luca), (5080, Sara), (1042, Anna). Per `SEARCH(1042)` il record si trova all'indice 2. Un array dinamico può crescere, con costi di ricerca e, se ordinato, di spostamento.
+
+### Tabelle a indirizzamento diretto · [[18 - Dizionari.pdf#page=13|p. 13]]
+
+Per un piccolo universo di interi $U=\{0,1,\ldots,m-1\}$, una tabella $T$ di $m$ celle usa la chiave direttamente come indice. Per l'insieme $K\subseteq U$ delle chiavi presenti, $T[k]$ contiene un riferimento $x_k$ al record se $k\in K$, altrimenti NIL.
+
+| Indice | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Contenuto | NIL | NIL | $x_2$ | $x_3$ | NIL | $x_5$ | NIL | NIL | $x_8$ | NIL |
+
+Qui $K=\{2,3,5,8\}$. `SEARCH(5)` legge direttamente $T[5]=x_5$.
+
+### Operazioni della tabella · [[18 - Dizionari.pdf#page=14|p. 14]]
+
+```text
+Direct-Address-Search(T, k)
+    return T[k]
+
+Direct-Address-Insert(T, x)
+    T[key[x]] ← x
+
+Direct-Address-Delete(T, x)
+    T[key[x]] ← NIL
+```
+
+Con chiavi valide e accesso diretto, ciascuna operazione costa $O(1)$.
+
+### Limiti dell'indirizzamento diretto · [[18 - Dizionari.pdf#page=15|p. 15]]
+
+Se $m$ è molto grande, allocare la tabella può essere impraticabile. Con 1.000.000 di chiavi possibili e 1.000 presenti, ci sono 1.000 celle occupate e 999.000 celle vuote. La domanda che motiva le tabelle hash è come mantenere rapida la ricerca senza riservare una cella per ogni chiave possibile.
+
+*Approfondimenti nel wiki: [[dizionario]], [[dizionari-con-array-e-liste]], [[tabella-a-indirizzamento-diretto]], [[operazioni-a-indirizzamento-diretto]].*

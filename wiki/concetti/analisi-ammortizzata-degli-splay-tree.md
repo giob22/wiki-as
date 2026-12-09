@@ -238,5 +238,5 @@ _Aggiornato: 2026-12-03 — ingest 17 - Analisi ammortizzata.pdf_
 
 <!-- nav:inizio -->
 ---
-**Lezione 17 · pagina 8 di 8** · ← [[metodo-del-potenziale|Metodo del potenziale]] · [[lezioni|Indice]] · fine del libro →
+**Lezione 17 · pagina 8 di 8** · ← [[metodo-del-potenziale|Metodo del potenziale]] · [[lezioni|Indice]] · [[lezione-18-dizionari|Lezione 18: introduzione e riepilogo]] →
 <!-- nav:fine -->

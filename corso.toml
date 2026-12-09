@@ -172,3 +172,11 @@ concetti = ["analisi-ammortizzata", "metodo-dell-aggregazione", "pila-con-multip
 esercizi = []
 fonte = "lezione-17-analisi-ammortizzata"
 domande = true
+
+[[lezioni]]
+n = 18
+breve = "Dizionari con array, liste concatenate e tabelle a indirizzamento diretto"
+concetti = ["dizionario", "dizionari-con-array-e-liste", "tabella-a-indirizzamento-diretto", "operazioni-a-indirizzamento-diretto"]
+esercizi = []
+fonte = "lezione-18-dizionari"
+domande = true
